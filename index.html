@@ -7,9 +7,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=JetBrains+Mono:wght@400;500&family=VT323&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
-  <script src="ascii-engine.js" defer></script>
-  <script src="app.js" defer></script>
+  <link rel="stylesheet" href="styles.css?v=2" />
+  <script src="ascii-engine.js?v=2" defer></script>
+  <script src="app.js?v=2" defer></script>
 </head>
 <body>
   <div class="enter-screen" id="enter-screen" role="dialog" aria-label="Enter site">
@@ -64,10 +64,25 @@
       <section class="panel-right" aria-label="3D ASCII polyhedron stage">
         <div class="stage-wrap" id="stage-wrap">
           <div class="ascii-deco stage-deco-top" id="stage-deco-top" aria-hidden="true"></div>
-          <div class="stage-frame">
+          <div class="stage-frame" id="stage-frame">
             <pre class="ascii-deco stage-side stage-side-l" id="stage-side-l" aria-hidden="true"></pre>
             <pre class="ascii-stage" id="ascii-stage" aria-label="3D ASCII polyhedron"></pre>
             <pre class="ascii-deco stage-side stage-side-r" id="stage-side-r" aria-hidden="true"></pre>
+          </div>
+          <div class="paint-wrap" id="paint-wrap" hidden>
+            <div class="paint-canvas-frame" id="paint-canvas-frame">
+              <canvas class="paint-canvas" id="paint-canvas" width="128" height="128" aria-label="128x128 monochrome drawing canvas"></canvas>
+              <div class="paint-scanline" id="paint-scanline" aria-hidden="true"></div>
+            </div>
+            <div class="paint-toolbar" id="paint-toolbar">
+              <div class="paint-palette" id="paint-palette" role="radiogroup" aria-label="8 monochrome shades"></div>
+              <div class="paint-controls">
+                <button type="button" class="paint-btn paint-btn-icon" id="paint-undo-btn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>[←]</button>
+                <button type="button" class="paint-btn paint-btn-icon" id="paint-redo-btn" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" aria-label="Redo" disabled>[→]</button>
+                <button type="button" class="paint-btn" id="paint-size-btn">[1px]</button>
+                <button type="button" class="paint-btn" id="paint-clear-btn">[clear]</button>
+              </div>
+            </div>
           </div>
           <div class="stage-meta" id="stage-meta"></div>
           <div class="stage-progress" id="stage-progress" aria-hidden="true"></div>

@@ -572,6 +572,146 @@ body {
   min-width: 0;
 }
 
+.stage-frame[hidden] {
+  display: none;
+}
+
+.paint-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 460px;
+}
+
+.paint-wrap.is-animating {
+  pointer-events: none;
+}
+
+.paint-wrap[hidden] {
+  display: none;
+}
+
+.paint-canvas-frame {
+  position: relative;
+  width: min(100%, 448px);
+  aspect-ratio: 1 / 1;
+}
+
+.paint-canvas {
+  width: 100%;
+  height: 100%;
+  background: #080808;
+  border: 1px solid var(--fg-faint);
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  cursor: crosshair;
+  touch-action: none;
+  display: block;
+}
+
+.paint-scanline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: var(--fg-bright);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
+  pointer-events: none;
+  display: none;
+}
+
+.paint-scanline.is-active {
+  display: block;
+}
+
+.paint-toolbar {
+  width: min(100%, 448px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  visibility: hidden;
+}
+
+.paint-toolbar.is-visible {
+  visibility: visible;
+}
+
+.paint-palette {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.paint-swatch {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--fg-muted);
+  border-radius: 0;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 80ms steps(2), border-color 80ms steps(2);
+}
+
+.paint-swatch:hover {
+  transform: translateY(-1px);
+  border-color: var(--fg-bright);
+}
+
+.paint-swatch.is-active {
+  outline: 2px solid var(--fg-bright);
+  outline-offset: 2px;
+  border-color: var(--fg-bright);
+}
+
+.paint-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.paint-btn {
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 4px 7px;
+  cursor: pointer;
+  transition: background-color 100ms steps(2), color 100ms steps(2);
+}
+
+.paint-btn-icon {
+  padding: 4px 6px;
+}
+
+.paint-btn:hover,
+.paint-btn:focus-visible {
+  outline: none;
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.paint-btn:disabled {
+  color: var(--fg-muted);
+  opacity: 0.45;
+  cursor: default;
+  background: transparent;
+}
+
+.paint-btn:disabled:hover,
+.paint-btn:disabled:focus-visible {
+  color: var(--fg-muted);
+  background: transparent;
+}
+
 .stage-side {
   display: none;
   flex: 0 0 auto;
@@ -752,6 +892,20 @@ body {
   .stage-deco-bottom {
     font-size: 10px;
     max-width: 100%;
+  }
+
+  .paint-canvas-frame,
+  .paint-toolbar {
+    width: min(100%, 340px);
+  }
+
+  .paint-toolbar {
+    justify-content: center;
+  }
+
+  .paint-swatch {
+    width: 22px;
+    height: 22px;
   }
 }
 

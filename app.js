@@ -744,9 +744,19 @@
   const drawerEl = document.getElementById('drawer');
   const leftOrnamentEl = document.getElementById('left-ornament');
   const centerSpineEl = document.getElementById('center-spine');
+  const stageFrameEl = document.getElementById('stage-frame');
   const stageEl = document.getElementById('ascii-stage');
   const stageMetaEl = document.getElementById('stage-meta');
   const stageProgressEl = document.getElementById('stage-progress');
+  const paintWrapEl = document.getElementById('paint-wrap');
+  const paintCanvasEl = document.getElementById('paint-canvas');
+  const paintScanlineEl = document.getElementById('paint-scanline');
+  const paintToolbarEl = document.getElementById('paint-toolbar');
+  const paintPaletteEl = document.getElementById('paint-palette');
+  const paintUndoBtnEl = document.getElementById('paint-undo-btn');
+  const paintRedoBtnEl = document.getElementById('paint-redo-btn');
+  const paintSizeBtnEl = document.getElementById('paint-size-btn');
+  const paintClearBtnEl = document.getElementById('paint-clear-btn');
   const stageDecoTopEl = document.getElementById('stage-deco-top');
   const stageDecoBottomEl = document.getElementById('stage-deco-bottom');
   const stageSideLEl = document.getElementById('stage-side-l');
@@ -1347,8 +1357,381 @@
       });
       return;
     }
+    if (pass === 'mona_lisa') {
+      soundEngine.playCommand();
+      const opened = togglePaintCanvas();
+      appendConsoleLine(logEl, opened ? 'mona_lisa -> canvas 128x128' : 'mona_lisa -> closed');
+      return;
+    }
     soundEngine.playCommand();
     appendConsoleLine(logEl, 'access denied.', 'is-err');
+  }
+
+  const PAINT_SHADES = [
+    '#080808',
+    '#242424',
+    '#444444',
+    '#686868',
+    '#8c8c8c',
+    '#b2b2b2',
+    '#d8d8d8',
+    '#ffffff'
+  ];
+
+  class AsciiPaintCanvas {
+    constructor(canvasEl, paletteEl, sizeBtnEl, clearBtnEl, undoBtnEl, redoBtnEl) {
+      this.canvas = canvasEl;
+      this.ctx = canvasEl ? canvasEl.getContext('2d') : null;
+      this.paletteEl = paletteEl;
+      this.sizeBtnEl = sizeBtnEl;
+      this.clearBtnEl = clearBtnEl;
+      this.undoBtnEl = undoBtnEl;
+      this.redoBtnEl = redoBtnEl;
+      this.shades = PAINT_SHADES;
+      this.activeShadeIndex = 7;
+      this.brushSizes = [1, 2, 4];
+      this.brushSizeIdx = 0;
+      this.drawing = false;
+      this.erasing = false;
+      this.strokeDirty = false;
+      this.lastX = 0;
+      this.lastY = 0;
+      this.swatchBtns = [];
+      this.history = [];
+      this.historyIndex = -1;
+      this.maxHistory = 50;
+
+      if (this.ctx) {
+        this.clear(false, false);
+        this.pushSnapshot();
+        this.buildPalette();
+        this.bindEvents();
+      }
+    }
+
+    isSameImageData(a, b) {
+      if (!a || !b || a.data.length !== b.data.length) return false;
+      for (let i = 0; i < a.data.length; i++) {
+        if (a.data[i] !== b.data[i]) return false;
+      }
+      return true;
+    }
+
+    pushSnapshot() {
+      if (!this.ctx) return;
+      const snap = this.ctx.getImageData(0, 0, 128, 128);
+      if (this.historyIndex >= 0 && this.isSameImageData(this.history[this.historyIndex], snap)) {
+        this.updateHistoryButtons();
+        return;
+      }
+      if (this.historyIndex < this.history.length - 1) {
+        this.history = this.history.slice(0, this.historyIndex + 1);
+      }
+      this.history.push(snap);
+      if (this.history.length > this.maxHistory) {
+        this.history.shift();
+      }
+      this.historyIndex = this.history.length - 1;
+      this.updateHistoryButtons();
+    }
+
+    updateHistoryButtons() {
+      if (this.undoBtnEl) {
+        this.undoBtnEl.disabled = this.historyIndex <= 0;
+      }
+      if (this.redoBtnEl) {
+        this.redoBtnEl.disabled = this.historyIndex >= this.history.length - 1;
+      }
+    }
+
+    undo() {
+      if (!this.ctx || this.historyIndex <= 0) return false;
+      this.historyIndex -= 1;
+      this.ctx.putImageData(this.history[this.historyIndex], 0, 0);
+      this.updateHistoryButtons();
+      soundEngine.playClick();
+      return true;
+    }
+
+    redo() {
+      if (!this.ctx || this.historyIndex >= this.history.length - 1) return false;
+      this.historyIndex += 1;
+      this.ctx.putImageData(this.history[this.historyIndex], 0, 0);
+      this.updateHistoryButtons();
+      soundEngine.playClick();
+      return true;
+    }
+
+    buildPalette() {
+      if (!this.paletteEl) return;
+      this.paletteEl.innerHTML = '';
+      this.swatchBtns = [];
+      this.shades.forEach((hex, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'paint-swatch';
+        btn.style.backgroundColor = hex;
+        btn.setAttribute('role', 'radio');
+        btn.setAttribute('aria-label', `Shade ${idx + 1} of 8`);
+        btn.setAttribute('aria-checked', String(idx === this.activeShadeIndex));
+        if (idx === this.activeShadeIndex) {
+          btn.classList.add('is-active');
+        }
+        btn.addEventListener('click', () => {
+          soundEngine.playClick();
+          this.selectShade(idx);
+        });
+        this.paletteEl.appendChild(btn);
+        this.swatchBtns.push(btn);
+      });
+    }
+
+    selectShade(idx) {
+      this.activeShadeIndex = idx;
+      this.swatchBtns.forEach((btn, i) => {
+        const active = i === idx;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-checked', String(active));
+      });
+    }
+
+    clear(withSound = true, recordHistory = true) {
+      if (!this.ctx) return;
+      if (withSound) soundEngine.playClick();
+      this.ctx.fillStyle = this.shades[0];
+      this.ctx.fillRect(0, 0, 128, 128);
+      if (recordHistory) {
+        this.pushSnapshot();
+      }
+    }
+
+    toGridCoords(e) {
+      const rect = this.canvas.getBoundingClientRect();
+      const nx = (e.clientX - rect.left) / (rect.width || 1);
+      const ny = (e.clientY - rect.top) / (rect.height || 1);
+      return {
+        x: Math.max(0, Math.min(127, Math.floor(nx * 128))),
+        y: Math.max(0, Math.min(127, Math.floor(ny * 128)))
+      };
+    }
+
+    plotDot(x, y, color, size) {
+      const half = Math.floor(size / 2);
+      const sx = Math.max(0, Math.min(128 - size, x - half));
+      const sy = Math.max(0, Math.min(128 - size, y - half));
+      this.ctx.fillStyle = color;
+      this.ctx.fillRect(sx, sy, size, size);
+    }
+
+    drawLine(x0, y0, x1, y1, color, size) {
+      const dx = Math.abs(x1 - x0);
+      const dy = Math.abs(y1 - y0);
+      const sx = x0 < x1 ? 1 : -1;
+      const sy = y0 < y1 ? 1 : -1;
+      let err = dx - dy;
+      let cx = x0;
+      let cy = y0;
+      while (true) {
+        this.plotDot(cx, cy, color, size);
+        if (cx === x1 && cy === y1) break;
+        const e2 = err * 2;
+        if (e2 > -dy) {
+          err -= dy;
+          cx += sx;
+        }
+        if (e2 < dx) {
+          err += dx;
+          cy += sy;
+        }
+      }
+    }
+
+    bindEvents() {
+      this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      this.canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.drawing = true;
+        this.erasing = e.button === 2;
+        this.strokeDirty = true;
+        if (this.canvas.setPointerCapture) {
+          try {
+            this.canvas.setPointerCapture(e.pointerId);
+          } catch (_) {
+            // ignore
+          }
+        }
+        const pt = this.toGridCoords(e);
+        this.lastX = pt.x;
+        this.lastY = pt.y;
+        const color = this.erasing ? this.shades[0] : this.shades[this.activeShadeIndex];
+        const size = this.brushSizes[this.brushSizeIdx];
+        this.plotDot(pt.x, pt.y, color, size);
+      });
+
+      this.canvas.addEventListener('pointermove', (e) => {
+        if (!this.drawing) return;
+        const pt = this.toGridCoords(e);
+        const color = this.erasing ? this.shades[0] : this.shades[this.activeShadeIndex];
+        const size = this.brushSizes[this.brushSizeIdx];
+        this.drawLine(this.lastX, this.lastY, pt.x, pt.y, color, size);
+        this.lastX = pt.x;
+        this.lastY = pt.y;
+      });
+
+      const stopDraw = () => {
+        if (this.drawing && this.strokeDirty) {
+          this.drawing = false;
+          this.erasing = false;
+          this.strokeDirty = false;
+          this.pushSnapshot();
+        } else {
+          this.drawing = false;
+          this.erasing = false;
+          this.strokeDirty = false;
+        }
+      };
+      this.canvas.addEventListener('pointerup', stopDraw);
+      this.canvas.addEventListener('pointercancel', stopDraw);
+
+      if (this.undoBtnEl) {
+        this.undoBtnEl.addEventListener('click', () => {
+          this.undo();
+        });
+      }
+
+      if (this.redoBtnEl) {
+        this.redoBtnEl.addEventListener('click', () => {
+          this.redo();
+        });
+      }
+
+      if (this.sizeBtnEl) {
+        this.sizeBtnEl.addEventListener('click', () => {
+          soundEngine.playClick();
+          this.brushSizeIdx = (this.brushSizeIdx + 1) % this.brushSizes.length;
+          this.sizeBtnEl.textContent = `[${this.brushSizes[this.brushSizeIdx]}px]`;
+        });
+      }
+
+      if (this.clearBtnEl) {
+        this.clearBtnEl.addEventListener('click', () => {
+          this.clear(true);
+        });
+      }
+    }
+  }
+
+  const paintController = paintCanvasEl
+    ? new AsciiPaintCanvas(
+        paintCanvasEl,
+        paintPaletteEl,
+        paintSizeBtnEl,
+        paintClearBtnEl,
+        paintUndoBtnEl,
+        paintRedoBtnEl
+      )
+    : null;
+  let paintActive = false;
+  const PAINT_REVEAL_LINES = 16;
+  const PAINT_LINE_IN_MS = 32;
+  const PAINT_LINE_OUT_MS = 26;
+  let paintAnimTimer = 0;
+  let paintRevealLine = 0;
+
+  function applyPaintRevealLine(line, showScanline) {
+    paintRevealLine = line;
+    if (paintCanvasEl) {
+      if (line <= 0) {
+        paintCanvasEl.style.clipPath = 'inset(0 0 100% 0)';
+      } else if (line >= PAINT_REVEAL_LINES) {
+        paintCanvasEl.style.clipPath = '';
+      } else {
+        const bottomPct = ((PAINT_REVEAL_LINES - line) / PAINT_REVEAL_LINES) * 100;
+        paintCanvasEl.style.clipPath = `inset(0 0 ${bottomPct}% 0)`;
+      }
+    }
+    if (paintScanlineEl) {
+      const visible = showScanline && line > 0 && line < PAINT_REVEAL_LINES;
+      paintScanlineEl.classList.toggle('is-active', visible);
+      if (visible) {
+        paintScanlineEl.style.top = `calc(${(line / PAINT_REVEAL_LINES) * 100}% - 1px)`;
+      }
+    }
+  }
+
+  function finishPaintClose() {
+    applyPaintRevealLine(0, false);
+    paintWrapEl.classList.remove('is-animating');
+    paintWrapEl.hidden = true;
+    stageFrameEl.hidden = false;
+    stageMetaEl.hidden = false;
+    stageProgressEl.hidden = false;
+    engine.resume();
+  }
+
+  function togglePaintCanvas() {
+    if (!paintWrapEl || !stageFrameEl) return false;
+    paintActive = !paintActive;
+    clearInterval(paintAnimTimer);
+    paintAnimTimer = 0;
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (paintActive) {
+      stageFrameEl.hidden = true;
+      stageMetaEl.hidden = true;
+      stageProgressEl.hidden = true;
+      engine.pause();
+      if (paintWrapEl.hidden) {
+        applyPaintRevealLine(0, false);
+      }
+      paintWrapEl.hidden = false;
+      if (reduceMotion) {
+        applyPaintRevealLine(PAINT_REVEAL_LINES, false);
+        paintWrapEl.classList.remove('is-animating');
+        if (paintToolbarEl) paintToolbarEl.classList.add('is-visible');
+        return paintActive;
+      }
+      paintWrapEl.classList.add('is-animating');
+      if (paintToolbarEl) paintToolbarEl.classList.remove('is-visible');
+
+      paintAnimTimer = setInterval(() => {
+        if (!paintActive) return;
+        const nextLine = Math.min(PAINT_REVEAL_LINES, paintRevealLine + 1);
+        applyPaintRevealLine(nextLine, nextLine < PAINT_REVEAL_LINES);
+        soundEngine.playType(45);
+        if (nextLine >= PAINT_REVEAL_LINES) {
+          clearInterval(paintAnimTimer);
+          paintAnimTimer = 0;
+          if (paintToolbarEl) paintToolbarEl.classList.add('is-visible');
+          paintWrapEl.classList.remove('is-animating');
+        }
+      }, PAINT_LINE_IN_MS);
+    } else {
+      if (reduceMotion) {
+        if (paintToolbarEl) paintToolbarEl.classList.remove('is-visible');
+        finishPaintClose();
+        return paintActive;
+      }
+      paintWrapEl.classList.add('is-animating');
+      if (paintToolbarEl) paintToolbarEl.classList.remove('is-visible');
+      soundEngine.playType(45);
+
+      paintAnimTimer = setInterval(() => {
+        if (paintActive) return;
+        const nextLine = Math.max(0, paintRevealLine - 1);
+        applyPaintRevealLine(nextLine, nextLine > 0);
+        soundEngine.playType(45);
+        if (nextLine <= 0) {
+          clearInterval(paintAnimTimer);
+          paintAnimTimer = 0;
+          finishPaintClose();
+        }
+      }, PAINT_LINE_OUT_MS);
+    }
+    return paintActive;
   }
 
   function handleConsoleSubmit(rawValue, logEl, promptEl) {
@@ -1720,6 +2103,22 @@
     }
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (paintActive && paintController && (e.ctrlKey || e.metaKey) && !e.altKey) {
+      if (e.code === 'KeyZ') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          paintController.redo();
+        } else {
+          paintController.undo();
+        }
+        return;
+      }
+      if (e.code === 'KeyY') {
+        e.preventDefault();
+        paintController.redo();
+        return;
+      }
+    }
     if (e.code === 'Space') {
       if (tag === 'BUTTON' || tag === 'A') return;
       e.preventDefault();

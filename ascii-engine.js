@@ -609,6 +609,20 @@
       this.rafId = requestAnimationFrame(tick);
     }
 
+    pause() {
+      this.running = false;
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+    }
+
+    resume() {
+      if (!this.running) {
+        this.start();
+      }
+    }
+
     toggleTimerFreeze() {
       this.timerFrozen = !this.timerFrozen;
       this.emitState(true);
@@ -1080,7 +1094,7 @@
       this.pointerY = -9999;
       this.reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       this.fadeInElapsed = 0;
-      this.passwordWords = ['avoid', 'cubic', 'i_see_you', 'noclip', 'rain', 'mewstatic'];
+      this.passwordWords = ['avoid', 'cubic', 'i_see_you', 'noclip', 'rain', 'mewstatic', 'Mona_Lisa'];
       this.lastPasswordIdx = -1;
       this.nextPasswordDelay = this.randomPasswordDelay();
       this.passwordTimer = 0;
