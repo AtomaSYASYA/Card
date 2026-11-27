@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>// ASCII CARD</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=JetBrains+Mono:wght@400;500&family=VT323&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="ascii-engine.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="enter-screen" id="enter-screen" role="dialog" aria-label="Enter site">
+    <button type="button" class="enter-btn" id="enter-btn">&gt; Enter</button>
+  </div>
+  <canvas class="bg-particles" id="bg-particles" aria-hidden="true"></canvas>
+  <main class="viewport">
+    <span class="corner corner-tl" aria-hidden="true"></span>
+    <span class="corner corner-tr" aria-hidden="true"></span>
+    <span class="corner corner-bl" aria-hidden="true"></span>
+    <span class="corner corner-br" aria-hidden="true"></span>
+
+    <div class="rail rail-top" id="rail-top" aria-hidden="true"></div>
+    <div class="rail rail-bottom" id="rail-bottom" aria-hidden="true"></div>
+
+    <div class="layout">
+      <section class="panel-left" aria-label="Navigation and info">
+        <div class="ascii-deco ascii-rule" id="brand-rule-top" aria-hidden="true"></div>
+        <header class="brand-row">
+          <span class="brand" id="brand"></span>
+          <span class="brand-glyph" id="brand-glyph" aria-hidden="true"></span>
+        </header>
+        <div class="ascii-deco ascii-rule" id="brand-rule-bottom" aria-hidden="true"></div>
+
+        <nav class="nav" aria-label="Main navigation">
+          <button type="button" class="nav-btn" data-section="hyperlinks" aria-expanded="false">
+            <span class="nav-index" aria-hidden="true"></span>
+            <span class="nav-prefix" aria-hidden="true"></span>
+            <span class="nav-label"></span>
+            <span class="nav-tail" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="nav-btn" data-section="bio" aria-expanded="false">
+            <span class="nav-index" aria-hidden="true"></span>
+            <span class="nav-prefix" aria-hidden="true"></span>
+            <span class="nav-label"></span>
+            <span class="nav-tail" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="nav-btn" data-section="console" aria-expanded="false">
+            <span class="nav-index" aria-hidden="true"></span>
+            <span class="nav-prefix" aria-hidden="true"></span>
+            <span class="nav-label"></span>
+            <span class="nav-tail" aria-hidden="true"></span>
+          </button>
+        </nav>
+
+        <section class="drawer" id="drawer" aria-live="polite" hidden></section>
+        <pre class="ascii-deco left-ornament" id="left-ornament" aria-hidden="true"></pre>
+      </section>
+
+      <pre class="center-spine" id="center-spine" aria-hidden="true"></pre>
+
+      <section class="panel-right" aria-label="3D ASCII polyhedron stage">
+        <div class="stage-wrap" id="stage-wrap">
+          <div class="ascii-deco stage-deco-top" id="stage-deco-top" aria-hidden="true"></div>
+          <div class="stage-frame">
+            <pre class="ascii-deco stage-side stage-side-l" id="stage-side-l" aria-hidden="true"></pre>
+            <pre class="ascii-stage" id="ascii-stage" aria-label="3D ASCII polyhedron"></pre>
+            <pre class="ascii-deco stage-side stage-side-r" id="stage-side-r" aria-hidden="true"></pre>
+          </div>
+          <div class="stage-meta" id="stage-meta"></div>
+          <div class="stage-progress" id="stage-progress" aria-hidden="true"></div>
+          <div class="ascii-deco stage-deco-bottom" id="stage-deco-bottom" aria-hidden="true"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <pre class="physics-cube" id="physics-cube" aria-label="Interactive ASCII physics cube" hidden></pre>
+  <button type="button" class="ascii-cat" id="ascii-cat" aria-label="ASCII cat" hidden></button>
+
+  <div class="nosignal-screen" id="nosignal-screen" role="dialog" aria-modal="true" aria-label="No signal" hidden>
+    <div class="nosignal-content" id="nosignal-content">
+      <div class="nosignal-title" data-text="NO SIGNAL">NO SIGNAL</div>
+      <div class="nosignal-sub" data-text="无信号">无信号</div>
+    </div>
+    <canvas class="nosignal-canvas" id="nosignal-canvas" aria-hidden="true"></canvas>
+    <div class="nosignal-scanlines" aria-hidden="true"></div>
+    <div class="nosignal-vignette" aria-hidden="true"></div>
+  </div>
+</body>
+</html>
