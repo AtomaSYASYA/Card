@@ -114,6 +114,12 @@
       ns.loop = true;
       ns.volume = 0.65;
       this.nosignalFallback = ns;
+
+      const ge = new Audio('assets/garden_early.mp3');
+      ge.preload = 'auto';
+      ge.loop = true;
+      ge.volume = 0.65;
+      this.gardenFallback = ge;
     }
 
     initWebAudio() {
@@ -133,6 +139,7 @@
         this.loadBuffer('bounce', 'assets/bounce.mp3');
         this.loadBuffer('squish', 'assets/squish.mp3');
         this.nosignalReadyPromise = this.loadSeamlessLoop('nosignal', 'assets/nosignal.mp3');
+        this.gardenReadyPromise = this.loadSeamlessLoop('garden', 'assets/garden_early.mp3');
       } catch (_) {
         this.ctx = null;
       }
@@ -325,8 +332,11 @@
       }
     }
 
-    async startNoSignalLoop() {
+    async startNoSignalLoop(trackKey = 'nosignal') {
       this.stopNoSignalLoop(true);
+      const isGarden = trackKey === 'garden';
+      const readyPromise = isGarden ? this.gardenReadyPromise : this.nosignalReadyPromise;
+      const fallbackEl = isGarden ? this.gardenFallback : this.nosignalFallback;
       if (this.ctx) {
         if (this.ctx.state === 'suspended') {
           try {
@@ -335,13 +345,13 @@
             // ignore
           }
         }
-        if (!this.buffers.nosignal && this.nosignalReadyPromise) {
-          await this.nosignalReadyPromise;
+        if (!this.buffers[trackKey] && readyPromise) {
+          await readyPromise;
         }
-        if (this.buffers.nosignal) {
+        if (this.buffers[trackKey]) {
           try {
             const source = this.ctx.createBufferSource();
-            source.buffer = this.buffers.nosignal;
+            source.buffer = this.buffers[trackKey];
             source.loop = true;
 
             const gain = this.ctx.createGain();
@@ -362,10 +372,10 @@
         }
       }
 
-      if (this.nosignalFallback) {
+      if (fallbackEl) {
         try {
-          this.nosignalFallback.currentTime = 0;
-          const p = this.nosignalFallback.play();
+          fallbackEl.currentTime = 0;
+          const p = fallbackEl.play();
           if (p && typeof p.catch === 'function') p.catch(() => {});
         } catch (_) {
           // ignore
@@ -394,10 +404,11 @@
         }
       }
 
-      if (this.nosignalFallback) {
+      for (const el of [this.nosignalFallback, this.gardenFallback]) {
+        if (!el) continue;
         try {
-          this.nosignalFallback.pause();
-          this.nosignalFallback.currentTime = 0;
+          el.pause();
+          el.currentTime = 0;
         } catch (_) {
           // ignore
         }
@@ -757,6 +768,10 @@
   const paintRedoBtnEl = document.getElementById('paint-redo-btn');
   const paintSizeBtnEl = document.getElementById('paint-size-btn');
   const paintClearBtnEl = document.getElementById('paint-clear-btn');
+  const gardenWrapEl = document.getElementById('garden-wrap');
+  const gardenDoorEl = document.getElementById('garden-door');
+  const gardenDisplayEl = document.getElementById('garden-display');
+  const gardenKeys = Array.from(document.querySelectorAll('.garden-key'));
   const stageDecoTopEl = document.getElementById('stage-deco-top');
   const stageDecoBottomEl = document.getElementById('stage-deco-bottom');
   const stageSideLEl = document.getElementById('stage-side-l');
@@ -766,6 +781,8 @@
   const corners = Array.from(document.querySelectorAll('.corner'));
 
   const noSignalScreenEl = document.getElementById('nosignal-screen');
+  const noSignalTitleEl = document.getElementById('nosignal-title');
+  const noSignalSubEl = document.getElementById('nosignal-sub');
   const noSignalCanvasEl = document.getElementById('nosignal-canvas');
   const noSignalRenderer = new NoSignalRenderer(noSignalCanvasEl);
 
@@ -911,6 +928,396 @@
         }
       })
     : null;
+
+  function boxesOverlap(a, b, pad = 0) {
+    return (
+      a.right + pad >= b.left &&
+      a.left - pad <= b.right &&
+      a.bottom + pad >= b.top &&
+      a.top - pad <= b.bottom
+    );
+  }
+
+  const STICKMAN_CHARS = 'asdfghjklqwertyuiopzxcvbnm0123456789!?.@#$%&*_-/';
+  const stickmanButtonCooldowns = new WeakMap();
+  let stickmanLastClickTime = 0;
+  let stickmanScribbleCount = 0;
+
+  const stickman = window.AsciiStickman
+    ? new window.AsciiStickman(document.getElementById('ascii-stickman'), {
+        onBounce: (speed) => soundEngine.playBounce(speed),
+        onGrabInteract: (box) => {
+          if (
+            paintActive &&
+            paintController &&
+            paintCanvasEl &&
+            paintWrapEl &&
+            !paintWrapEl.hidden &&
+            !paintWrapEl.classList.contains('is-animating')
+          ) {
+            const cr = paintCanvasEl.getBoundingClientRect();
+            if (cr.width > 0 && cr.height > 0 && boxesOverlap(box, cr, 10)) {
+              const px = Math.max(cr.left + 2, Math.min(cr.right - 2, box.cx));
+              const py = Math.max(cr.top + 2, Math.min(cr.bottom - 2, box.cy));
+              paintController.scribbleNearClient(px, py);
+              stickmanScribbleCount += 1;
+              if (stickmanScribbleCount % 3 === 0) {
+                soundEngine.playType(70);
+              }
+              if (stickmanScribbleCount % 10 === 0) {
+                paintController.commitStickmanStroke();
+              }
+              return { type: 'paint', dir: px >= box.cx ? 1 : -1, cooldown: 0.075 };
+            }
+          }
+
+          const inputEl = document.getElementById('console-input');
+          if (inputEl && inputEl.offsetParent !== null) {
+            const formEl = inputEl.closest('.console-form');
+            const ir = (formEl || inputEl).getBoundingClientRect();
+            if (ir.width > 0 && ir.height > 0 && boxesOverlap(box, ir, 26)) {
+              const count = Math.random() < 0.35 ? 2 : 1;
+              let added = '';
+              for (let i = 0; i < count; i++) {
+                added += STICKMAN_CHARS[(Math.random() * STICKMAN_CHARS.length) | 0];
+              }
+              const nextVal = inputEl.value + added;
+              inputEl.value = nextVal.length > 48 ? nextVal.slice(-48) : nextVal;
+              soundEngine.playType(25);
+              const rectCx = ir.left + ir.width * 0.5;
+              return { type: 'type', dir: rectCx >= box.cx ? 1 : -1, cooldown: 0.13 + Math.random() * 0.09 };
+            }
+          }
+
+          const now = performance.now();
+          if (now - stickmanLastClickTime >= 520) {
+            const candidates = document.querySelectorAll(
+              '.nav-btn, #stage-meta, #stage-progress, #ascii-cat, .paint-swatch, .paint-btn, .garden-key'
+            );
+            let bestTarget = null;
+            let bestDist = Infinity;
+            let bestCx = box.cx;
+
+            for (const el of candidates) {
+              if (el.disabled || el.offsetParent === null) continue;
+              const lastHit = stickmanButtonCooldowns.get(el) || 0;
+              if (now - lastHit < 1100) continue;
+              const rect = el.getBoundingClientRect();
+              if (rect.width <= 0 || rect.height <= 0) continue;
+              if (!boxesOverlap(box, rect, 24)) continue;
+              const rcx = rect.left + rect.width * 0.5;
+              const rcy = rect.top + rect.height * 0.5;
+              const dist = Math.hypot(rcx - box.cx, rcy - box.cy);
+              if (dist < bestDist) {
+                bestDist = dist;
+                bestTarget = el;
+                bestCx = rcx;
+              }
+            }
+
+            if (bestTarget) {
+              stickmanLastClickTime = now;
+              stickmanButtonCooldowns.set(bestTarget, now);
+              bestTarget.click();
+              return { type: 'click', dir: bestCx >= box.cx ? 1 : -1, cooldown: 0.55 + Math.random() * 0.3 };
+            }
+          }
+
+          return null;
+        },
+        onGrabEnd: () => {
+          if (paintController) {
+            paintController.commitStickmanStroke();
+          }
+        },
+        onDropSword: () => {
+          if (sword && sword.heldByStickman) {
+            sword.detachFromStickman(stickman.vx * 0.4, -140);
+          }
+        },
+        onLineDisappearTick: () => {
+          soundEngine.playType(45);
+        },
+        onStep: () => {
+          resolveCubeStickmanCollision();
+        }
+      })
+    : null;
+
+  let cubeStickmanHitCooldownUntil = 0;
+
+  function resolveCubeStickmanCollision() {
+    if (!physicsCube || !physicsCube.active || !stickman || !stickman.active || stickman.dying) {
+      return;
+    }
+    const cubeBox = physicsCube.getHitBox();
+    const stickBox = stickman.getBox();
+    if (!boxesOverlap(cubeBox, stickBox, 0)) return;
+
+    const now = performance.now();
+    const cubeVx = physicsCube.dragging ? physicsCube.dragVx : physicsCube.vx;
+    const cubeVy = physicsCube.dragging ? physicsCube.dragVy : physicsCube.vy;
+    const cubeSpeed = Math.hypot(cubeVx, cubeVy);
+    const stickSpeed = Math.hypot(stickman.vx, stickman.vy);
+
+    const overlapLeft = stickBox.right - cubeBox.left;
+    const overlapRight = cubeBox.right - stickBox.left;
+    const overlapTop = stickBox.bottom - cubeBox.top;
+    const overlapBottom = cubeBox.bottom - stickBox.top;
+    const minX = overlapLeft < overlapRight ? -overlapLeft : overlapRight;
+    const minY = overlapTop < overlapBottom ? -overlapTop : overlapBottom;
+
+    if (Math.abs(minX) <= Math.abs(minY)) {
+      stickman.x += minX;
+    } else {
+      stickman.y += minY;
+      if (minY < 0 && stickman.vy >= 0) {
+        stickman.vy = -120;
+        stickman.grounded = false;
+      } else if (minY > 0 && stickman.vy < 0) {
+        stickman.vy = Math.abs(stickman.vy) * 0.3;
+      }
+    }
+
+    const dx = stickBox.cx - cubeBox.cx;
+    if (cubeSpeed > 140) {
+      if (now >= cubeStickmanHitCooldownUntil) {
+        cubeStickmanHitCooldownUntil = now + 220;
+        const knockVx = Math.max(-1100, Math.min(1100, cubeVx * 0.85 + Math.sign(dx || 1) * 280));
+        const knockVy = Math.min(-240, cubeVy * 0.5 - 180);
+        stickman.knockBack(knockVx, knockVy);
+        if (!physicsCube.dragging) {
+          physicsCube.vx *= -0.45;
+          physicsCube.vy = Math.min(physicsCube.vy, -120);
+        }
+        soundEngine.playBounce(cubeSpeed * 0.65);
+      }
+    } else if (stickSpeed > 220) {
+      if (now >= cubeStickmanHitCooldownUntil) {
+        cubeStickmanHitCooldownUntil = now + 220;
+        physicsCube.vx += stickman.vx * 0.65;
+        physicsCube.vy += stickman.vy * 0.45 - 80;
+        physicsCube.spinY = physicsCube.vx * 0.012;
+        stickman.vx *= -0.45;
+        stickman.vy = -130;
+        stickman.grounded = false;
+        soundEngine.playBounce(stickSpeed * 0.55);
+      }
+    } else {
+      const pushDir = stickman.facing || Math.sign(dx || 1) || 1;
+      physicsCube.vx += pushDir * 90;
+      physicsCube.spinY = physicsCube.vx * 0.015;
+      if (Math.abs(minX) <= Math.abs(minY)) {
+        stickman.facing = minX < 0 ? -1 : 1;
+        stickman.vx = stickman.facing * 50;
+      }
+    }
+    stickman.applyTransform();
+  }
+
+  function segmentIntersectsBox(x0, y0, x1, y1, box, pad = 0) {
+    const left = box.left - pad;
+    const right = box.right + pad;
+    const top = box.top - pad;
+    const bottom = box.bottom + pad;
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    let t0 = 0;
+    let t1 = 1;
+    const checks = [
+      [-dx, x0 - left],
+      [dx, right - x0],
+      [-dy, y0 - top],
+      [dy, bottom - y0]
+    ];
+    for (const [p, q] of checks) {
+      if (Math.abs(p) < 1e-6) {
+        if (q < 0) return false;
+      } else {
+        const r = q / p;
+        if (p < 0) {
+          if (r > t1) return false;
+          if (r > t0) t0 = r;
+        } else {
+          if (r < t0) return false;
+          if (r < t1) t1 = r;
+        }
+      }
+    }
+    return t0 <= t1;
+  }
+
+  const sword = window.AsciiSword
+    ? new window.AsciiSword(document.getElementById('ascii-sword'), {
+        onStick: (speed, stuckEl, ivx, ivy) => {
+          soundEngine.playBounce(Math.min(900, speed * 0.8));
+          if (stuckEl && stuckEl.id === 'dream-diary' && dreamDiary && dreamDiary.active) {
+            dreamDiary.applyImpulse((ivx || 0) * 0.25, (ivy || 0) * 0.25);
+          }
+        },
+        onBounce: (speed) => soundEngine.playBounce(speed * 0.5),
+        onSnatchFromStickman: () => {
+          if (stickman) {
+            stickman.dropSword(false);
+          }
+        },
+        getStickTargets: () => {
+          const targets = [];
+          const els = document.querySelectorAll(
+            '.nav-btn, #stage-meta, #stage-progress, .paint-btn, .paint-swatch, #dream-diary'
+          );
+          for (const el of els) {
+            if (el.hidden || el.offsetParent === null) continue;
+            const rect = el.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+              targets.push({ el, rect });
+            }
+          }
+          return targets;
+        },
+        onStep: () => {
+          if (!sword || !sword.active) return;
+          if (sword.heldByStickman) {
+            if (!stickman || !stickman.active || stickman.dying || !stickman.holdingSword) {
+              sword.detachFromStickman(0, -80);
+              return;
+            }
+            const sb = stickman.getBox();
+            const tilt = Math.max(-0.12, Math.min(0.12, stickman.vx * 0.0004));
+            sword.setStickmanPose(sb.cx, sb.top - 6, tilt);
+            return;
+          }
+
+          if (!stickman || !stickman.active || stickman.dying) return;
+          const sb = stickman.getBox();
+          const guard = sword.getGuard();
+          const tip = sword.getTip();
+
+          if (sword.dragging && sword.grabMode === 'handle' && sword.tipSpeed > 150) {
+            if (segmentIntersectsBox(guard.x, guard.y, tip.x, tip.y, sb, 6)) {
+              soundEngine.playBounce(520);
+              stickman.startLineDisappear();
+              return;
+            }
+          }
+
+          if (sword.dragging && sword.grabMode === 'blade' && !stickman.holdingSword) {
+            const dist = Math.hypot(sword.cx - sb.cx, sword.cy - sb.cy);
+            if (segmentIntersectsBox(guard.x, guard.y, tip.x, tip.y, sb, 18) || dist < 56) {
+              sword.attachToStickman();
+              stickman.pickUpSword();
+              soundEngine.playClick();
+              return;
+            }
+          }
+
+          if (sword.isNearFloor() && !stickman.holdingSword && !stickman.dragging) {
+            stickman.noticeSword(sword.cx);
+            if (
+              stickman.aiState === 'sword_chase' &&
+              stickman.grounded &&
+              Math.abs(sb.cx - sword.cx) < 40
+            ) {
+              sword.attachToStickman();
+              stickman.pickUpSword();
+              soundEngine.playClick();
+            }
+          } else {
+            stickman.cancelSwordChase();
+          }
+        }
+      })
+    : null;
+
+  const DIARY_STICKMAN_SEQ = '6174 ';
+  let diaryStickmanIdx = 0;
+  let diaryStickmanTypeTimer = 0;
+  let cubeDiaryHitCooldownUntil = 0;
+
+  const dreamDiary = window.AsciiDreamDiary
+    ? new window.AsciiDreamDiary(
+        document.getElementById('dream-diary'),
+        document.getElementById('dream-diary-input'),
+        document.getElementById('dream-diary-close'),
+        {
+          onType: () => soundEngine.playType(25),
+          onClose: () => soundEngine.playClick(),
+          onStep: (dt) => {
+            resolveCubeDiaryCollision();
+            updateStickmanDiaryTyping(dt);
+          }
+        }
+      )
+    : null;
+
+  function resolveCubeDiaryCollision() {
+    if (!physicsCube || !physicsCube.active || !dreamDiary || !dreamDiary.active) return;
+    const cubeBox = physicsCube.getHitBox();
+    const diaryBox = dreamDiary.getBox();
+    if (!boxesOverlap(cubeBox, diaryBox, 0)) return;
+
+    const now = performance.now();
+    const cubeVx = physicsCube.dragging ? physicsCube.dragVx : physicsCube.vx;
+    const cubeVy = physicsCube.dragging ? physicsCube.dragVy : physicsCube.vy;
+    const speed = Math.hypot(cubeVx, cubeVy);
+
+    const overlapLeft = cubeBox.right - diaryBox.left;
+    const overlapRight = diaryBox.right - cubeBox.left;
+    const overlapTop = cubeBox.bottom - diaryBox.top;
+    const overlapBottom = diaryBox.bottom - cubeBox.top;
+    const minX = overlapLeft < overlapRight ? -overlapLeft : overlapRight;
+    const minY = overlapTop < overlapBottom ? -overlapTop : overlapBottom;
+
+    if (physicsCube.dragging) {
+      if (Math.abs(minX) <= Math.abs(minY)) {
+        dreamDiary.x -= minX;
+      } else {
+        dreamDiary.y -= minY;
+      }
+      dreamDiary.applyTransform();
+    } else {
+      if (Math.abs(minX) <= Math.abs(minY)) {
+        physicsCube.x += minX;
+        physicsCube.vx = -physicsCube.vx * 0.68;
+      } else {
+        physicsCube.y += minY;
+        physicsCube.vy = -physicsCube.vy * 0.68;
+      }
+      physicsCube.spinY = physicsCube.vx * 0.012;
+      physicsCube.applyTransform();
+    }
+
+    if (now >= cubeDiaryHitCooldownUntil) {
+      cubeDiaryHitCooldownUntil = now + 180;
+      const impX = cubeVx * 0.32 + (Math.abs(minX) <= Math.abs(minY) ? -Math.sign(minX) * 70 : 0);
+      const impY = cubeVy * 0.32 + (Math.abs(minY) < Math.abs(minX) ? -Math.sign(minY) * 70 : 0);
+      dreamDiary.applyImpulse(impX, impY);
+      if (speed > 70) {
+        soundEngine.playBounce(speed * 0.65);
+      }
+    }
+  }
+
+  function updateStickmanDiaryTyping(dt) {
+    if (!dreamDiary || !dreamDiary.active || !stickman || !stickman.active || stickman.dying) {
+      return;
+    }
+    if (dreamDiary.isFull()) return;
+    const stickBox = stickman.getBox();
+    const diaryBox = dreamDiary.getBox();
+    if (!boxesOverlap(stickBox, diaryBox, 10)) return;
+
+    diaryStickmanTypeTimer -= dt;
+    if (diaryStickmanTypeTimer <= 0) {
+      const ch = DIARY_STICKMAN_SEQ[diaryStickmanIdx];
+      if (dreamDiary.appendChar(ch)) {
+        diaryStickmanIdx = (diaryStickmanIdx + 1) % DIARY_STICKMAN_SEQ.length;
+        soundEngine.playType(25);
+        stickman.triggerInteractPose(diaryBox.cx >= stickBox.cx ? 1 : -1, 0.14);
+      }
+      diaryStickmanTypeTimer = 0.085;
+    }
+  }
 
   const CAT_IDLE = [
     '  ／l、',
@@ -1084,8 +1491,9 @@
     noSignalTimers = [];
   }
 
-  function triggerNoSignalSequence() {
+  function triggerNoSignalSequence(mode = 'avoid') {
     if (noSignalActive || !noSignalScreenEl) return;
+    const isGarden = mode === 'garden';
     noSignalActive = true;
     canExitNoSignal = false;
     exitingNoSignal = false;
@@ -1103,6 +1511,30 @@
     soundEngine.muted = true;
     soundEngine.suspendMusicForNoSignal();
 
+    if (isGarden) {
+      noSignalScreenEl.classList.add('is-garden');
+      noSignalScreenEl.setAttribute('aria-label', 'you came too early');
+      if (noSignalTitleEl) {
+        noSignalTitleEl.textContent = 'you came too early';
+        noSignalTitleEl.dataset.text = 'you came too early';
+      }
+      if (noSignalSubEl) {
+        noSignalSubEl.hidden = true;
+      }
+    } else {
+      noSignalScreenEl.classList.remove('is-garden');
+      noSignalScreenEl.setAttribute('aria-label', 'No signal');
+      if (noSignalTitleEl) {
+        noSignalTitleEl.textContent = 'NO SIGNAL';
+        noSignalTitleEl.dataset.text = 'NO SIGNAL';
+      }
+      if (noSignalSubEl) {
+        noSignalSubEl.textContent = '无信号';
+        noSignalSubEl.dataset.text = '无信号';
+        noSignalSubEl.hidden = false;
+      }
+    }
+
     noSignalScreenEl.hidden = false;
     noSignalScreenEl.classList.remove('can-exit', 'is-active');
     noSignalScreenEl.classList.add('is-blackout');
@@ -1113,7 +1545,7 @@
       noSignalScreenEl.classList.remove('is-blackout');
       noSignalScreenEl.classList.add('is-active');
       noSignalRenderer.start();
-      soundEngine.startNoSignalLoop();
+      soundEngine.startNoSignalLoop(isGarden ? 'garden' : 'nosignal');
 
       // Lock return for 5 seconds
       const unlockTimer = setTimeout(() => {
@@ -1142,7 +1574,7 @@
     noSignalScreenEl.classList.add('is-blackout');
 
     const exitTimer = setTimeout(() => {
-      noSignalScreenEl.classList.remove('is-blackout');
+      noSignalScreenEl.classList.remove('is-blackout', 'is-garden');
       noSignalScreenEl.hidden = true;
       soundEngine.muted = false;
       soundEngine.resumeMusicAfterNoSignal();
@@ -1363,6 +1795,39 @@
       appendConsoleLine(logEl, opened ? 'mona_lisa -> canvas 128x128' : 'mona_lisa -> closed');
       return;
     }
+    if (pass === 'humanoidroot') {
+      soundEngine.playCommand();
+      if (stickman) {
+        const spawned = stickman.toggle();
+        appendConsoleLine(logEl, spawned ? 'humanoidroot -> spawned' : 'humanoidroot -> removed');
+      }
+      return;
+    }
+    if (pass === 'swordmachine') {
+      soundEngine.playCommand();
+      if (sword) {
+        const spawned = sword.toggle();
+        if (!spawned && stickman) {
+          stickman.dropSword(false);
+        }
+        appendConsoleLine(logEl, spawned ? 'swordmachine -> spawned' : 'swordmachine -> removed');
+      }
+      return;
+    }
+    if (pass === 'dream_diary') {
+      soundEngine.playCommand();
+      if (dreamDiary) {
+        const opened = dreamDiary.toggle();
+        appendConsoleLine(logEl, opened ? 'dream_diary -> opened' : 'dream_diary -> closed');
+      }
+      return;
+    }
+    if (pass === 'garden_entrance') {
+      soundEngine.playCommand();
+      const opened = toggleGardenDoor();
+      appendConsoleLine(logEl, opened ? 'garden_entrance -> door appeared' : 'garden_entrance -> closed');
+      return;
+    }
     soundEngine.playCommand();
     appendConsoleLine(logEl, 'access denied.', 'is-err');
   }
@@ -1394,6 +1859,7 @@
       this.drawing = false;
       this.erasing = false;
       this.strokeDirty = false;
+      this.stickmanDirty = false;
       this.lastX = 0;
       this.lastY = 0;
       this.swatchBtns = [];
@@ -1546,6 +2012,33 @@
       }
     }
 
+    scribbleNearClient(clientX, clientY) {
+      if (!this.ctx) return;
+      const pt = this.toGridCoords({ clientX, clientY });
+      const clampCoord = (v) => Math.max(0, Math.min(127, Math.round(v)));
+      const x0 = clampCoord(pt.x + (Math.random() - 0.5) * 18);
+      const y0 = clampCoord(pt.y + (Math.random() - 0.5) * 18);
+      const x1 = clampCoord(x0 + (Math.random() - 0.5) * 16);
+      const y1 = clampCoord(y0 + (Math.random() - 0.5) * 16);
+      const x2 = clampCoord(x1 + (Math.random() - 0.5) * 14);
+      const y2 = clampCoord(y1 + (Math.random() - 0.5) * 14);
+      const shadeIdx =
+        this.activeShadeIndex >= 2
+          ? this.activeShadeIndex
+          : 2 + ((Math.random() * (this.shades.length - 2)) | 0);
+      const color = this.shades[shadeIdx];
+      const size = Math.random() < 0.35 ? 2 : 1;
+      this.drawLine(x0, y0, x1, y1, color, size);
+      this.drawLine(x1, y1, x2, y2, color, size);
+      this.stickmanDirty = true;
+    }
+
+    commitStickmanStroke() {
+      if (!this.stickmanDirty) return;
+      this.stickmanDirty = false;
+      this.pushSnapshot();
+    }
+
     bindEvents() {
       this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -1670,6 +2163,18 @@
     engine.resume();
   }
 
+  function closePaintImmediate() {
+    clearInterval(paintAnimTimer);
+    paintAnimTimer = 0;
+    paintActive = false;
+    applyPaintRevealLine(0, false);
+    if (paintToolbarEl) paintToolbarEl.classList.remove('is-visible');
+    if (paintWrapEl) {
+      paintWrapEl.classList.remove('is-animating');
+      paintWrapEl.hidden = true;
+    }
+  }
+
   function togglePaintCanvas() {
     if (!paintWrapEl || !stageFrameEl) return false;
     paintActive = !paintActive;
@@ -1680,6 +2185,9 @@
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     if (paintActive) {
+      if (gardenActive) {
+        closeGardenDoorImmediate();
+      }
       stageFrameEl.hidden = true;
       stageMetaEl.hidden = true;
       stageProgressEl.hidden = true;
@@ -1732,6 +2240,209 @@
       }, PAINT_LINE_OUT_MS);
     }
     return paintActive;
+  }
+
+  const GARDEN_DOOR_ART = [
+    '      .----------------.      ',
+    '     / +--------------+ \\     ',
+    '    /  |  .--------.  |  \\    ',
+    '   |   |  |  ||||  |  |   |   ',
+    '   |   |  |  ||||  |  |   |   ',
+    '   |   |  |  \'\'\'\'  |  |   |   ',
+    '   |   |  +--------+  |   |   ',
+    '   |   |              |   |   ',
+    '   |   |            o |   |   ',
+    '   |   |  .--------.  |   |   ',
+    '   |   |  |        |  |   |   ',
+    '   |   |  |        |  |   |   ',
+    '   |   |  |        |  |   |   ',
+    '   |   |  +--------+  |   |   ',
+    '===+===+==============+===+==='
+  ].join('\n');
+  const GARDEN_GLITCH_CHARS = '█▓▒░#@$%&*+=?/:;!|';
+
+  function scrambleAsciiArt(art, ratio) {
+    if (ratio <= 0) return art;
+    let out = '';
+    for (let i = 0; i < art.length; i++) {
+      const ch = art[i];
+      if (ch === '\n' || ch === ' ') {
+        out += ch;
+      } else if (Math.random() < ratio) {
+        out += GARDEN_GLITCH_CHARS[(Math.random() * GARDEN_GLITCH_CHARS.length) | 0];
+      } else {
+        out += ch;
+      }
+    }
+    return out;
+  }
+
+  let gardenActive = false;
+  let gardenCode = '';
+  let gardenLocked = false;
+  let gardenGlitchTimer = 0;
+  let gardenDeniedTimer = 0;
+
+  function renderGardenDisplay() {
+    if (!gardenDisplayEl) return;
+    gardenDisplayEl.classList.remove('is-denied');
+    const slots = [];
+    for (let i = 0; i < 4; i++) {
+      slots.push(gardenCode[i] !== undefined ? gardenCode[i] : '_');
+    }
+    gardenDisplayEl.textContent = `[ ${slots.join(' ')} ]`;
+  }
+
+  function closeGardenDoorImmediate() {
+    clearInterval(gardenGlitchTimer);
+    gardenGlitchTimer = 0;
+    clearTimeout(gardenDeniedTimer);
+    gardenDeniedTimer = 0;
+    gardenActive = false;
+    gardenCode = '';
+    gardenLocked = false;
+    renderGardenDisplay();
+    if (gardenWrapEl) {
+      gardenWrapEl.classList.remove('is-glitching');
+      gardenWrapEl.hidden = true;
+    }
+    if (gardenDoorEl) {
+      gardenDoorEl.textContent = '';
+    }
+  }
+
+  function handleGardenDigit(digit) {
+    if (!gardenActive || gardenLocked || noSignalActive) return;
+    if (!/^[0-9]$/.test(digit)) return;
+    soundEngine.playClick();
+    gardenCode += digit;
+    renderGardenDisplay();
+
+    if (gardenCode.length >= 4) {
+      const enteredCode = gardenCode;
+      gardenLocked = true;
+      if (enteredCode === '6174') {
+        clearTimeout(gardenDeniedTimer);
+        gardenDeniedTimer = setTimeout(() => {
+          gardenCode = '';
+          gardenLocked = false;
+          renderGardenDisplay();
+          triggerNoSignalSequence('garden');
+        }, 220);
+      } else {
+        soundEngine.playCommand();
+        if (gardenDisplayEl) {
+          gardenDisplayEl.textContent = 'DENIED';
+          gardenDisplayEl.classList.add('is-denied');
+        }
+        clearTimeout(gardenDeniedTimer);
+        gardenDeniedTimer = setTimeout(() => {
+          gardenCode = '';
+          gardenLocked = false;
+          renderGardenDisplay();
+        }, 950);
+      }
+    }
+  }
+
+  for (const btn of gardenKeys) {
+    btn.addEventListener('click', () => {
+      handleGardenDigit(btn.dataset.digit || '');
+    });
+  }
+
+  function toggleGardenDoor() {
+    if (!gardenWrapEl || !gardenDoorEl || !stageFrameEl) return false;
+    clearInterval(gardenGlitchTimer);
+    gardenGlitchTimer = 0;
+    clearTimeout(gardenDeniedTimer);
+    gardenDeniedTimer = 0;
+    gardenActive = !gardenActive;
+
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (gardenActive) {
+      if (paintActive) {
+        closePaintImmediate();
+      }
+      stageFrameEl.hidden = true;
+      stageMetaEl.hidden = true;
+      stageProgressEl.hidden = true;
+      engine.pause();
+      gardenCode = '';
+      gardenLocked = false;
+      renderGardenDisplay();
+      gardenWrapEl.hidden = false;
+
+      if (reduceMotion) {
+        gardenDoorEl.textContent = GARDEN_DOOR_ART;
+        gardenWrapEl.classList.remove('is-glitching');
+        return gardenActive;
+      }
+
+      gardenWrapEl.classList.add('is-glitching');
+      let step = 0;
+      const totalSteps = 12;
+      gardenDoorEl.textContent = scrambleAsciiArt(GARDEN_DOOR_ART, 0.92);
+      gardenGlitchTimer = setInterval(() => {
+        if (!gardenActive) {
+          clearInterval(gardenGlitchTimer);
+          gardenGlitchTimer = 0;
+          return;
+        }
+        step += 1;
+        soundEngine.playType(45);
+        if (step >= totalSteps) {
+          clearInterval(gardenGlitchTimer);
+          gardenGlitchTimer = 0;
+          gardenDoorEl.textContent = GARDEN_DOOR_ART;
+          gardenWrapEl.classList.remove('is-glitching');
+        } else {
+          gardenDoorEl.textContent = scrambleAsciiArt(GARDEN_DOOR_ART, 1 - step / totalSteps);
+        }
+      }, 40);
+    } else {
+      gardenCode = '';
+      gardenLocked = false;
+      renderGardenDisplay();
+
+      if (reduceMotion) {
+        closeGardenDoorImmediate();
+        stageFrameEl.hidden = false;
+        stageMetaEl.hidden = false;
+        stageProgressEl.hidden = false;
+        engine.resume();
+        return gardenActive;
+      }
+
+      gardenWrapEl.classList.add('is-glitching');
+      let step = 0;
+      const totalSteps = 8;
+      gardenGlitchTimer = setInterval(() => {
+        if (gardenActive) {
+          clearInterval(gardenGlitchTimer);
+          gardenGlitchTimer = 0;
+          return;
+        }
+        step += 1;
+        soundEngine.playType(45);
+        if (step >= totalSteps) {
+          clearInterval(gardenGlitchTimer);
+          gardenGlitchTimer = 0;
+          closeGardenDoorImmediate();
+          stageFrameEl.hidden = false;
+          stageMetaEl.hidden = false;
+          stageProgressEl.hidden = false;
+          engine.resume();
+        } else {
+          gardenDoorEl.textContent = scrambleAsciiArt(GARDEN_DOOR_ART, 0.15 + (step / totalSteps) * 0.85);
+        }
+      }, 38);
+    }
+
+    return gardenActive;
   }
 
   function handleConsoleSubmit(rawValue, logEl, promptEl) {
@@ -2103,6 +2814,12 @@
     }
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (gardenActive && !gardenLocked && !noSignalActive && e.key === 'Backspace' && gardenCode.length > 0) {
+      e.preventDefault();
+      gardenCode = gardenCode.slice(0, -1);
+      renderGardenDisplay();
+      return;
+    }
     if (paintActive && paintController && (e.ctrlKey || e.metaKey) && !e.altKey) {
       if (e.code === 'KeyZ') {
         e.preventDefault();

@@ -1094,7 +1094,7 @@
       this.pointerY = -9999;
       this.reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       this.fadeInElapsed = 0;
-      this.passwordWords = ['avoid', 'cubic', 'i_see_you', 'noclip', 'rain', 'mewstatic', 'Mona_Lisa'];
+      this.passwordWords = ['avoid', 'cubic', 'i_see_you', 'noclip', 'rain', 'mewstatic', 'Mona_Lisa', 'HumanoidRoot', 'SwordMachine', 'Dream_Diary', 'Garden_Entrance'];
       this.lastPasswordIdx = -1;
       this.nextPasswordDelay = this.randomPasswordDelay();
       this.passwordTimer = 0;
@@ -1365,6 +1365,8 @@
       this.y = 40;
       this.vx = 0;
       this.vy = 0;
+      this.dragVx = 0;
+      this.dragVy = 0;
       this.spinX = 0.8;
       this.spinY = 1.2;
       this.q = quatNormalize(
@@ -1410,6 +1412,8 @@
       this.y = 24;
       this.vx = (Math.random() - 0.5) * 320;
       this.vy = 60;
+      this.dragVx = 0;
+      this.dragVy = 0;
       this.spinX = (Math.random() - 0.5) * 3;
       this.spinY = (Math.random() - 0.5) * 3;
       this.applyTransform();
@@ -1431,12 +1435,29 @@
       if (!this.el || !this.active) return;
       this.active = false;
       this.dragging = false;
+      this.dragVx = 0;
+      this.dragVy = 0;
       if (this.rafId) {
         cancelAnimationFrame(this.rafId);
         this.rafId = 0;
       }
       this.el.hidden = true;
       this.el.textContent = '';
+    }
+
+    getHitBox() {
+      const w = this.el ? this.el.offsetWidth || 148 : 148;
+      const h = this.el ? this.el.offsetHeight || 132 : 132;
+      return {
+        left: this.x + 16,
+        right: this.x + w - 16,
+        top: this.y + 12,
+        bottom: this.y + h - 12,
+        cx: this.x + w * 0.5,
+        cy: this.y + h * 0.5,
+        w: w - 32,
+        h: h - 24
+      };
     }
 
     bindEvents() {
@@ -1446,6 +1467,8 @@
         this.dragging = true;
         this.vx = 0;
         this.vy = 0;
+        this.dragVx = 0;
+        this.dragVy = 0;
         this.grabOffsetX = e.clientX - this.x;
         this.grabOffsetY = e.clientY - this.y;
         this.samples = [{ x: e.clientX, y: e.clientY, t: performance.now() }];
@@ -1466,6 +1489,8 @@
         const dy = nextY - this.y;
         this.x = nextX;
         this.y = nextY;
+        this.dragVx = this.dragVx * 0.5 + dx * 45;
+        this.dragVy = this.dragVy * 0.5 + dy * 45;
 
         // Spin gently while dragging
         const dPitch = quatFromAxisAngle([1, 0, 0], dy * 0.025);
@@ -1484,6 +1509,8 @@
       this._onPointerUp = () => {
         if (!this.dragging) return;
         this.dragging = false;
+        this.dragVx = 0;
+        this.dragVy = 0;
         if (this.samples.length >= 2) {
           const first = this.samples[0];
           const last = this.samples[this.samples.length - 1];
@@ -1504,7 +1531,11 @@
     }
 
     step(dt) {
-      if (this.dragging) return;
+      if (this.dragging) {
+        this.dragVx *= Math.exp(-10 * dt);
+        this.dragVy *= Math.exp(-10 * dt);
+        return;
+      }
 
       const gravity = 1450;
       const restitution = 0.72;
@@ -1699,7 +1730,1430 @@
     }
   }
 
+  class AsciiStickman {
+    constructor(el, options = {}) {
+      this.el = el;
+      this.onBounce = typeof options.onBounce === 'function' ? options.onBounce : null;
+      this.onGrabInteract = typeof options.onGrabInteract === 'function' ? options.onGrabInteract : null;
+      this.onGrabEnd = typeof options.onGrabEnd === 'function' ? options.onGrabEnd : null;
+      this.onStep = typeof options.onStep === 'function' ? options.onStep : null;
+      this.onDropSword = typeof options.onDropSword === 'function' ? options.onDropSword : null;
+      this.onLineDisappearTick =
+        typeof options.onLineDisappearTick === 'function' ? options.onLineDisappearTick : null;
+
+      this.poses = {
+        IDLE_STAND: '  o  \n /|\\ \n / \\ ',
+        IDLE_CURIOUS: ' ?o  \n /|\\ \n / \\ ',
+        IDLE_SURPRISED_R: '  o? \n /|\\ \n / \\ ',
+        IDLE_SIT: ' _o_ \n  |  \n _X_ ',
+        GRABBED: '\\_o_/\n  |  \n / \\ ',
+        JUMP_PREP: '  o  \n /|\\ \n < > ',
+        JUMP: ' \\o/ \n  |  \n / \\ ',
+        THROWN_R: '   o \n /// \n //  ',
+        THROWN_L: ' o   \n \\\\\\ \n  \\\\ ',
+        FALL: '--o--\n  /  \n 77  ',
+        KICK_R: '  o__\n /|  \n />  ',
+        KICK_L: '__o  \n  |\\ \n  <\\ ',
+        WALK_R: [
+          '  o  \n /|\\ \n / > ',
+          '  o  \n /|  \n  |\\ ',
+          '  o  \n /|\\ \n / \\ ',
+          '  o  \n  |\\ \n /|  '
+        ],
+        WALK_L: [
+          '  o  \n /|\\ \n < \\ ',
+          '  o  \n  |\\ \n /|  ',
+          '  o  \n /|\\ \n / \\ ',
+          '  o  \n /|  \n  |\\ '
+        ]
+      };
+
+      this.active = false;
+      this.dragging = false;
+      this.grounded = false;
+      this.holdingSword = false;
+      this.dying = false;
+      this.dieStep = 0;
+      this.dieTimer = 0;
+      this.cursorX = -9999;
+      this.cursorY = -9999;
+      this.swordTargetX = 0;
+      this.x = 0;
+      this.y = 0;
+      this.vx = 0;
+      this.vy = 0;
+      this.dragVx = 0;
+      this.facing = 1;
+      this.aiState = 'idle';
+      this.aiTimer = 1.0;
+      this.walkSpeed = 72;
+      this.hopCooldown = 1.5;
+      this.pendingJump = null;
+      this.animTime = 0;
+      this.interactCheckTimer = 0.08;
+      this.interactPoseTimer = 0;
+      this.interactFrame = 0;
+      this.lastPose = '';
+
+      this.grabOffsetX = 0;
+      this.grabOffsetY = 0;
+      this.samples = [];
+      this.rafId = 0;
+      this.lastTime = 0;
+
+      if (this.el) {
+        this.bindEvents();
+      }
+    }
+
+    toggle() {
+      if (this.active) {
+        this.despawn();
+        return false;
+      }
+      this.spawn();
+      return true;
+    }
+
+    spawn() {
+      if (!this.el || this.active) return;
+      this.active = true;
+      this.dragging = false;
+      this.grounded = false;
+      this.holdingSword = false;
+      this.dying = false;
+      this.dieStep = 0;
+      this.dieTimer = 0;
+      this.samples = [];
+      this.aiState = 'idle';
+      this.aiTimer = 0.9;
+      this.pendingJump = null;
+      this.animTime = 0;
+      this.interactCheckTimer = 0.08;
+      this.interactPoseTimer = 0;
+      this.lastPose = '';
+      this.el.style.clipPath = '';
+      this.el.classList.remove('is-grabbed');
+      this.el.textContent = this.poses.FALL;
+      this.lastPose = this.poses.FALL;
+      this.el.hidden = false;
+
+      const w = this.el.offsetWidth || 64;
+      const winW = window.innerWidth || 1280;
+      this.x = Math.max(16, Math.min(winW - w - 16, (winW - w) * 0.45));
+      this.y = 28;
+      this.vx = (Math.random() - 0.5) * 140;
+      this.vy = 40;
+      this.facing = this.vx >= 0 ? 1 : -1;
+      this.applyTransform();
+
+      this.lastTime = performance.now();
+      const loop = (now) => {
+        if (!this.active) return;
+        const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+        this.lastTime = now;
+        this.step(dt);
+        this.updateSprite(dt);
+        this.applyTransform();
+        this.rafId = requestAnimationFrame(loop);
+      };
+      this.rafId = requestAnimationFrame(loop);
+    }
+
+    despawn() {
+      if (!this.el || !this.active) return;
+      if (this.holdingSword) {
+        this.dropSword(true);
+      }
+      this.active = false;
+      this.dragging = false;
+      this.dying = false;
+      this.dieStep = 0;
+      this.pendingJump = null;
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+      this.el.style.clipPath = '';
+      this.el.classList.remove('is-grabbed');
+      this.el.hidden = true;
+      this.el.textContent = '';
+      this.lastPose = '';
+      if (this.onGrabEnd) {
+        this.onGrabEnd();
+      }
+    }
+
+    getBox() {
+      const w = this.el ? this.el.offsetWidth || 64 : 64;
+      const h = this.el ? this.el.offsetHeight || 62 : 62;
+      return {
+        left: this.x,
+        right: this.x + w,
+        top: this.y,
+        bottom: this.y + h,
+        cx: this.x + w * 0.5,
+        cy: this.y + h * 0.5,
+        w,
+        h
+      };
+    }
+
+    noticeSword(swordX) {
+      if (!this.active || this.dragging || this.dying || this.holdingSword) return;
+      if (this.aiState !== 'sword_surprise' && this.aiState !== 'sword_chase') {
+        this.aiState = 'sword_surprise';
+        this.aiTimer = 0.65;
+        this.vx = 0;
+        this.pendingJump = null;
+        this.swordTargetX = swordX;
+        this.facing = swordX >= this.x + 32 ? 1 : -1;
+      } else {
+        this.swordTargetX = swordX;
+      }
+    }
+
+    cancelSwordChase() {
+      if (this.aiState === 'sword_surprise' || this.aiState === 'sword_chase') {
+        this.aiState = 'idle';
+        this.aiTimer = 0.7;
+      }
+    }
+
+    pickUpSword() {
+      this.holdingSword = true;
+      this.aiState = 'flee_cursor';
+      this.pendingJump = null;
+      this.dragging = false;
+      this.el.classList.remove('is-grabbed');
+    }
+
+    triggerInteractPose(dir, duration = 0.14) {
+      this.interactPoseTimer = Math.max(this.interactPoseTimer, duration);
+      if (dir) {
+        this.facing = dir;
+      }
+    }
+
+    dropSword(notify = false) {
+      if (!this.holdingSword) return;
+      this.holdingSword = false;
+      if (this.aiState === 'flee_cursor') {
+        this.aiState = 'idle';
+        this.aiTimer = 0.8;
+      }
+      if (notify && this.onDropSword) {
+        this.onDropSword();
+      }
+    }
+
+    startLineDisappear() {
+      if (!this.active || this.dying) return false;
+      this.dying = true;
+      this.dragging = false;
+      this.vx = 0;
+      this.vy = 0;
+      this.pendingJump = null;
+      this.dieStep = 0;
+      this.dieTimer = 0.06;
+      this.el.classList.remove('is-grabbed');
+      if (this.holdingSword) {
+        this.dropSword(true);
+      }
+      return true;
+    }
+
+    knockBack(vx, vy) {
+      this.vx = vx;
+      this.vy = vy;
+      this.grounded = false;
+      this.pendingJump = null;
+      if (!this.holdingSword) {
+        this.aiState = 'recover';
+        this.aiTimer = 0.42;
+      }
+      this.facing = vx >= 0 ? 1 : -1;
+    }
+
+    bindEvents() {
+      this._onPointerDown = (e) => {
+        if (!this.active || this.dying) return;
+        e.preventDefault();
+        if (this.holdingSword) {
+          this.dropSword(true);
+        }
+        this.dragging = true;
+        this.grounded = false;
+        this.pendingJump = null;
+        this.vx = 0;
+        this.vy = 0;
+        this.dragVx = 0;
+        this.interactCheckTimer = 0.08;
+        this.interactPoseTimer = 0;
+        this.el.classList.add('is-grabbed');
+        this.grabOffsetX = e.clientX - this.x;
+        this.grabOffsetY = e.clientY - this.y;
+        this.samples = [{ x: e.clientX, y: e.clientY, t: performance.now() }];
+        if (this.el.setPointerCapture) {
+          try {
+            this.el.setPointerCapture(e.pointerId);
+          } catch (_) {
+            // ignore
+          }
+        }
+      };
+
+      this._onPointerMove = (e) => {
+        this.cursorX = e.clientX;
+        this.cursorY = e.clientY;
+        if (!this.active || !this.dragging) return;
+        const prevX = this.x;
+        this.x = e.clientX - this.grabOffsetX;
+        this.y = e.clientY - this.grabOffsetY;
+        const dx = this.x - prevX;
+        this.dragVx = this.dragVx * 0.55 + dx * 28;
+
+        const now = performance.now();
+        this.samples.push({ x: e.clientX, y: e.clientY, t: now });
+        while (this.samples.length > 2 && now - this.samples[0].t > 85) {
+          this.samples.shift();
+        }
+        this.applyTransform();
+      };
+
+      this._onPointerUp = () => {
+        if (!this.dragging) return;
+        this.dragging = false;
+        this.el.classList.remove('is-grabbed');
+        if (this.samples.length >= 2) {
+          const first = this.samples[0];
+          const last = this.samples[this.samples.length - 1];
+          const dtSec = Math.max(0.012, (last.t - first.t) / 1000);
+          const clampVel = (v) => Math.max(-1450, Math.min(1450, v));
+          this.vx = clampVel((last.x - first.x) / dtSec);
+          this.vy = clampVel((last.y - first.y) / dtSec);
+          if (Math.abs(this.vx) > 20) {
+            this.facing = this.vx >= 0 ? 1 : -1;
+          }
+        }
+        this.samples = [];
+        this.grounded = false;
+        if (this.onGrabEnd) {
+          this.onGrabEnd();
+        }
+      };
+
+      this.el.addEventListener('pointerdown', this._onPointerDown);
+      window.addEventListener('pointermove', this._onPointerMove);
+      window.addEventListener('pointerup', this._onPointerUp);
+      window.addEventListener('pointercancel', this._onPointerUp);
+    }
+
+    startJumpPrep(maxX) {
+      if (this.x < 36) this.facing = 1;
+      else if (this.x > maxX - 36) this.facing = -1;
+      else if (this.aiState !== 'walk') this.facing = Math.random() < 0.5 ? 1 : -1;
+      this.aiState = 'jump_prep';
+      this.aiTimer = 0.24;
+      this.vx = 0;
+      this.pendingJump = {
+        vx: this.facing * (45 + Math.random() * 55),
+        vy: -(230 + Math.random() * 120)
+      };
+    }
+
+    pickNextAction(maxX) {
+      const r = Math.random();
+      if (r < 0.50) {
+        this.aiState = 'walk';
+        if (this.x < 36) this.facing = 1;
+        else if (this.x > maxX - 36) this.facing = -1;
+        else this.facing = Math.random() < 0.5 ? 1 : -1;
+        this.walkSpeed = 58 + Math.random() * 40;
+        this.aiTimer = 1.4 + Math.random() * 2.0;
+      } else if (r < 0.75) {
+        this.aiState = 'idle';
+        this.aiTimer = 0.9 + Math.random() * 1.3;
+      } else if (r < 0.87) {
+        this.aiState = 'sit';
+        this.aiTimer = 1.5 + Math.random() * 1.5;
+      } else {
+        this.startJumpPrep(maxX);
+      }
+    }
+
+    step(dt) {
+      if (this.dying) {
+        this.dieTimer -= dt;
+        if (this.dieTimer <= 0) {
+          this.dieTimer = 0.065;
+          this.dieStep += 1;
+          this.el.style.clipPath = `inset(${(this.dieStep / 6) * 100}% 0 0 0)`;
+          if (this.onLineDisappearTick) {
+            this.onLineDisappearTick();
+          }
+          if (this.dieStep >= 6) {
+            this.despawn();
+          }
+        }
+        return;
+      }
+
+      const w = this.el.offsetWidth || 64;
+      const h = this.el.offsetHeight || 62;
+      const maxX = Math.max(0, (window.innerWidth || 1280) - w);
+      const maxY = Math.max(0, (window.innerHeight || 800) - h);
+
+      if (this.dragging) {
+        this.dragVx *= Math.exp(-8 * dt);
+        this.interactPoseTimer = Math.max(0, this.interactPoseTimer - dt);
+        this.interactCheckTimer -= dt;
+        if (this.interactCheckTimer <= 0 && this.onGrabInteract) {
+          const box = {
+            left: this.x,
+            right: this.x + w,
+            top: this.y,
+            bottom: this.y + h,
+            cx: this.x + w * 0.5,
+            cy: this.y + h * 0.5,
+            w,
+            h
+          };
+          const res = this.onGrabInteract(box);
+          if (res) {
+            this.interactPoseTimer = res.type === 'click' ? 0.24 : 0.11;
+            this.interactFrame += 1;
+            if (res.dir) this.facing = res.dir;
+            this.interactCheckTimer = res.cooldown || 0.22;
+          } else {
+            this.interactCheckTimer = 0.09;
+          }
+        }
+        if (this.onStep) this.onStep(dt);
+        return;
+      }
+
+      const gravity = 1350;
+      const wallRestitution = 0.25;
+      const floorRestitution = 0.16;
+      const ceilRestitution = 0.20;
+      this.interactPoseTimer = Math.max(0, this.interactPoseTimer - dt);
+
+      if (!this.grounded) {
+        this.vy += gravity * dt;
+        this.vx *= Math.exp(-0.28 * dt);
+        this.vy *= Math.exp(-0.10 * dt);
+      } else {
+        this.aiTimer -= dt;
+        this.hopCooldown = Math.max(0, this.hopCooldown - dt);
+
+        if (this.holdingSword) {
+          const cx = this.x + w * 0.5;
+          const cy = this.y + h * 0.5;
+          const dx = cx - this.cursorX;
+          const dist = Math.hypot(dx, cy - this.cursorY);
+          if (dist < 360) {
+            const dir = dx >= 0 ? 1 : -1;
+            if ((this.x < 28 && dir < 0) || (this.x > maxX - 28 && dir > 0)) {
+              this.facing = -dir;
+              this.vx = -dir * 220;
+              this.vy = -270;
+              this.grounded = false;
+            } else {
+              this.facing = dir;
+              const targetVx = dir * 235;
+              this.vx += (targetVx - this.vx) * Math.min(1, 14 * dt);
+            }
+          } else {
+            if (this.x <= 8) this.facing = 1;
+            else if (this.x >= maxX - 8) this.facing = -1;
+            const targetVx = this.facing * 95;
+            this.vx += (targetVx - this.vx) * Math.min(1, 8 * dt);
+          }
+        } else if (this.aiState === 'sword_surprise') {
+          this.vx = 0;
+          this.facing = this.swordTargetX >= this.x + w * 0.5 ? 1 : -1;
+          if (this.aiTimer <= 0) {
+            this.aiState = 'sword_chase';
+          }
+        } else if (this.aiState === 'sword_chase') {
+          const cx = this.x + w * 0.5;
+          this.facing = this.swordTargetX >= cx ? 1 : -1;
+          const targetVx = this.facing * 180;
+          this.vx += (targetVx - this.vx) * Math.min(1, 12 * dt);
+        } else if (this.aiState === 'jump_prep') {
+          this.vx = 0;
+          if (this.aiTimer <= 0) {
+            const jmp = this.pendingJump || {
+              vx: this.facing * (45 + Math.random() * 55),
+              vy: -(230 + Math.random() * 120)
+            };
+            this.pendingJump = null;
+            this.vx = jmp.vx;
+            this.vy = jmp.vy;
+            this.grounded = false;
+            this.aiState = 'walk';
+            this.walkSpeed = 62 + Math.random() * 34;
+            this.aiTimer = 1.2 + Math.random() * 1.4;
+          }
+        } else if (this.aiState === 'recover') {
+          this.vx *= Math.exp(-8.5 * dt);
+          if (Math.abs(this.vx) < 12) this.vx = 0;
+          if (this.aiTimer <= 0) {
+            this.pickNextAction(maxX);
+          }
+        } else if (this.aiState === 'walk') {
+          const targetVx = this.facing * this.walkSpeed;
+          this.vx += (targetVx - this.vx) * Math.min(1, 10 * dt);
+          if (this.hopCooldown <= 0 && Math.random() < 0.18 * dt) {
+            this.hopCooldown = 1.8 + Math.random() * 2.2;
+            this.startJumpPrep(maxX);
+          } else if (this.aiTimer <= 0) {
+            this.pickNextAction(maxX);
+          }
+        } else {
+          this.vx *= Math.exp(-8.5 * dt);
+          if (Math.abs(this.vx) < 12) this.vx = 0;
+          if (this.aiTimer <= 0) {
+            this.pickNextAction(maxX);
+          }
+        }
+      }
+
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+
+      let impact = 0;
+
+      if (this.x < 0) {
+        this.x = 0;
+        impact = Math.max(impact, Math.abs(this.vx));
+        if (this.grounded && this.aiState === 'walk') {
+          this.facing = 1;
+          this.vx = this.walkSpeed;
+        } else {
+          this.vx = Math.abs(this.vx) * wallRestitution;
+          this.facing = 1;
+        }
+      } else if (this.x > maxX) {
+        this.x = maxX;
+        impact = Math.max(impact, Math.abs(this.vx));
+        if (this.grounded && this.aiState === 'walk') {
+          this.facing = -1;
+          this.vx = -this.walkSpeed;
+        } else {
+          this.vx = -Math.abs(this.vx) * wallRestitution;
+          this.facing = -1;
+        }
+      }
+
+      if (this.y < 0) {
+        this.y = 0;
+        impact = Math.max(impact, Math.abs(this.vy));
+        this.vy = Math.abs(this.vy) * ceilRestitution;
+        this.grounded = false;
+      } else if (this.y >= maxY) {
+        const hitSpeed = Math.abs(this.vy);
+        this.y = maxY;
+        if (!this.grounded) {
+          impact = Math.max(impact, hitSpeed);
+          if (hitSpeed > 180) {
+            this.vy = -hitSpeed * floorRestitution;
+            this.aiState = 'recover';
+            this.aiTimer = 0.35;
+          } else {
+            this.vy = 0;
+            this.grounded = true;
+            if (this.aiState !== 'walk') {
+              this.pickNextAction(maxX);
+            }
+          }
+          if (this.vy === 0) {
+            this.grounded = true;
+          }
+        } else {
+          this.vy = 0;
+        }
+      } else if (this.grounded && this.y < maxY - 2) {
+        this.grounded = false;
+      }
+
+      if (impact > 280 && this.onBounce) {
+        this.onBounce(impact * 0.45);
+      }
+      if (this.onStep) {
+        this.onStep(dt);
+      }
+    }
+
+    getPose() {
+      if (this.dragging) {
+        if (this.interactPoseTimer > 0) {
+          return this.facing >= 0 ? this.poses.KICK_R : this.poses.KICK_L;
+        }
+        return this.poses.GRABBED;
+      }
+
+      if (this.holdingSword) {
+        return this.poses.JUMP;
+      }
+
+      if (!this.grounded) {
+        if (Math.abs(this.vx) > 220 && Math.abs(this.vx) >= Math.abs(this.vy) * 0.75) {
+          return this.vx >= 0 ? this.poses.THROWN_R : this.poses.THROWN_L;
+        }
+        if (this.vy < 40) return this.poses.JUMP;
+        return this.poses.FALL;
+      }
+
+      if (this.aiState === 'sword_surprise') {
+        return this.facing >= 0 ? this.poses.IDLE_SURPRISED_R : this.poses.IDLE_CURIOUS;
+      }
+      if (this.interactPoseTimer > 0) {
+        return this.facing >= 0 ? this.poses.KICK_R : this.poses.KICK_L;
+      }
+      if (this.aiState === 'sword_chase') {
+        const frames = this.facing >= 0 ? this.poses.WALK_R : this.poses.WALK_L;
+        const idx = Math.floor(this.animTime * 11) % frames.length;
+        return frames[idx];
+      }
+      if (this.aiState === 'jump_prep') {
+        return this.poses.JUMP_PREP;
+      }
+      if (this.aiState === 'recover') {
+        return this.poses.IDLE_CURIOUS;
+      }
+      if (this.aiState === 'sit') {
+        return this.poses.IDLE_SIT;
+      }
+      if (this.aiState === 'walk') {
+        const frames = this.facing >= 0 ? this.poses.WALK_R : this.poses.WALK_L;
+        const idx = Math.floor(this.animTime * 6.5) % frames.length;
+        return frames[idx];
+      }
+
+      return Math.floor(this.animTime / 1.8) % 4 === 3
+        ? this.poses.IDLE_CURIOUS
+        : this.poses.IDLE_STAND;
+    }
+
+    updateSprite(dt) {
+      this.animTime += dt;
+      const pose = this.getPose();
+      if (pose !== this.lastPose) {
+        this.lastPose = pose;
+        this.el.textContent = pose;
+      }
+    }
+
+    applyTransform() {
+      const bobY =
+        this.holdingSword && this.grounded && Math.abs(this.vx) > 30
+          ? (Math.floor(this.animTime * 12) % 2 === 0 ? -2 : 0)
+          : 0;
+      this.el.style.transform = `translate3d(${Math.round(this.x)}px, ${Math.round(this.y + bobY)}px, 0)`;
+    }
+  }
+
+  class AsciiSword {
+    constructor(el, options = {}) {
+      this.el = el;
+      this.onStick = typeof options.onStick === 'function' ? options.onStick : null;
+      this.onBounce = typeof options.onBounce === 'function' ? options.onBounce : null;
+      this.onStep = typeof options.onStep === 'function' ? options.onStep : null;
+      this.onSnatchFromStickman =
+        typeof options.onSnatchFromStickman === 'function' ? options.onSnatchFromStickman : null;
+      this.getStickTargets =
+        typeof options.getStickTargets === 'function' ? options.getStickTargets : null;
+
+      this.glyph = '•—|{=====>';
+      this.active = false;
+      this.dragging = false;
+      this.grabMode = null;
+      this.stuck = false;
+      this.stuckTarget = null;
+      this.stuckEl = null;
+      this.stuckOffsetX = 0;
+      this.stuckOffsetY = 0;
+      this.heldByStickman = false;
+
+      this.cx = 0;
+      this.cy = 0;
+      this.vx = 0;
+      this.vy = 0;
+      this.angle = 0;
+      this.omega = 0;
+      this.w = 126;
+      this.h = 34;
+      this.halfW = 63;
+
+      this.mouseX = 0;
+      this.mouseY = 0;
+      this.prevMouseX = 0;
+      this.prevMouseY = 0;
+      this.mouseVx = 0;
+      this.mouseVy = 0;
+      this.prevMouseVx = 0;
+      this.prevMouseVy = 0;
+      this.grabOffsetX = 0;
+      this.grabOffsetY = 0;
+      this.prevTipX = 0;
+      this.prevTipY = 0;
+      this.tipSpeed = 0;
+      this.wobbleAmp = 0;
+      this.wobbleTime = 0;
+      this.rafId = 0;
+      this.lastTime = 0;
+
+      if (this.el) {
+        this.bindEvents();
+      }
+    }
+
+    toggle() {
+      if (this.active) {
+        this.despawn();
+        return false;
+      }
+      this.spawn();
+      return true;
+    }
+
+    spawn() {
+      if (!this.el || this.active) return;
+      this.active = true;
+      this.dragging = false;
+      this.grabMode = null;
+      this.stuck = false;
+      this.stuckTarget = null;
+      this.stuckEl = null;
+      this.heldByStickman = false;
+      this.wobbleAmp = 0;
+      this.wobbleTime = 0;
+      this.el.classList.remove('is-grabbed');
+      this.el.textContent = this.glyph;
+      this.el.hidden = false;
+
+      this.w = this.el.offsetWidth || 126;
+      this.h = this.el.offsetHeight || 34;
+      this.halfW = this.w * 0.5;
+
+      const winW = window.innerWidth || 1280;
+      this.cx = Math.max(this.halfW + 16, Math.min(winW - this.halfW - 16, winW * 0.5));
+      this.cy = 48;
+      this.vx = (Math.random() - 0.5) * 180;
+      this.vy = 60;
+      this.angle = (Math.random() - 0.5) * 0.4;
+      this.omega = (Math.random() - 0.5) * 4;
+      const tip = this.getTip();
+      this.prevTipX = tip.x;
+      this.prevTipY = tip.y;
+      this.tipSpeed = 0;
+      this.applyTransform();
+
+      this.lastTime = performance.now();
+      const loop = (now) => {
+        if (!this.active) return;
+        const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+        this.lastTime = now;
+        this.step(dt);
+        this.applyTransform();
+        this.rafId = requestAnimationFrame(loop);
+      };
+      this.rafId = requestAnimationFrame(loop);
+    }
+
+    despawn() {
+      if (!this.el || !this.active) return;
+      this.active = false;
+      this.dragging = false;
+      this.grabMode = null;
+      this.stuck = false;
+      this.stuckTarget = null;
+      this.stuckEl = null;
+      this.heldByStickman = false;
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+      this.el.classList.remove('is-grabbed');
+      this.el.hidden = true;
+      this.el.textContent = '';
+    }
+
+    getTip() {
+      return {
+        x: this.cx + Math.cos(this.angle) * (this.halfW * 0.9),
+        y: this.cy + Math.sin(this.angle) * (this.halfW * 0.9)
+      };
+    }
+
+    getGuard() {
+      return {
+        x: this.cx - Math.cos(this.angle) * (this.halfW * 0.25),
+        y: this.cy - Math.sin(this.angle) * (this.halfW * 0.25)
+      };
+    }
+
+    isNearFloor() {
+      return (
+        this.active &&
+        !this.dragging &&
+        !this.heldByStickman &&
+        !this.stuckEl &&
+        this.cy >= (window.innerHeight || 800) - 110 &&
+        Math.abs(this.vy) < 95
+      );
+    }
+
+    attachToStickman() {
+      this.heldByStickman = true;
+      this.dragging = false;
+      this.grabMode = null;
+      this.stuck = false;
+      this.stuckTarget = null;
+      this.stuckEl = null;
+      this.vx = 0;
+      this.vy = 0;
+      this.omega = 0;
+      this.wobbleAmp = 0;
+      if (this.el) this.el.classList.remove('is-grabbed');
+    }
+
+    detachFromStickman(vx = 0, vy = -120) {
+      this.heldByStickman = false;
+      this.vx = vx;
+      this.vy = vy;
+      this.omega = (Math.random() - 0.5) * 4;
+    }
+
+    setStickmanPose(cx, cy, angle) {
+      this.cx = cx;
+      this.cy = cy;
+      this.angle = angle;
+      this.applyTransform();
+    }
+
+    bindEvents() {
+      this._onPointerDown = (e) => {
+        if (!this.active) return;
+        e.preventDefault();
+        if (this.heldByStickman) {
+          this.detachFromStickman(0, 0);
+          if (this.onSnatchFromStickman) {
+            this.onSnatchFromStickman();
+          }
+        }
+        this.stuck = false;
+        this.stuckTarget = null;
+        this.stuckEl = null;
+        this.wobbleAmp = 0;
+        this.dragging = true;
+        this.el.classList.add('is-grabbed');
+
+        const localAlong =
+          (e.clientX - this.cx) * Math.cos(this.angle) +
+          (e.clientY - this.cy) * Math.sin(this.angle);
+        if (localAlong <= -this.halfW * 0.12) {
+          this.grabMode = 'handle';
+        } else {
+          this.grabMode = 'blade';
+          this.omega = 0;
+          this.grabOffsetX = Math.max(-this.halfW * 0.7, Math.min(this.halfW * 0.7, e.clientX - this.cx));
+          this.grabOffsetY = Math.max(-18, Math.min(18, e.clientY - this.cy));
+        }
+
+        this.mouseX = e.clientX;
+        this.mouseY = e.clientY;
+        this.prevMouseX = e.clientX;
+        this.prevMouseY = e.clientY;
+        this.mouseVx = 0;
+        this.mouseVy = 0;
+        this.prevMouseVx = 0;
+        this.prevMouseVy = 0;
+        this.vx = 0;
+        this.vy = 0;
+
+        if (this.el.setPointerCapture) {
+          try {
+            this.el.setPointerCapture(e.pointerId);
+          } catch (_) {
+            // ignore
+          }
+        }
+      };
+
+      this._onPointerMove = (e) => {
+        if (!this.active || !this.dragging) return;
+        this.mouseX = e.clientX;
+        this.mouseY = e.clientY;
+      };
+
+      this._onPointerUp = () => {
+        if (!this.dragging) return;
+        const clampVel = (v) => Math.max(-1800, Math.min(1800, v));
+        if (this.grabMode === 'handle') {
+          const pivotDist = this.halfW * 0.66;
+          this.vx = clampVel(this.mouseVx - Math.sin(this.angle) * this.omega * pivotDist * 0.55);
+          this.vy = clampVel(this.mouseVy + Math.cos(this.angle) * this.omega * pivotDist * 0.55);
+        } else {
+          this.vx = clampVel(this.mouseVx);
+          this.vy = clampVel(this.mouseVy);
+          this.omega = 0;
+        }
+        this.dragging = false;
+        this.grabMode = null;
+        this.el.classList.remove('is-grabbed');
+      };
+
+      this.el.addEventListener('pointerdown', this._onPointerDown);
+      window.addEventListener('pointermove', this._onPointerMove);
+      window.addEventListener('pointerup', this._onPointerUp);
+      window.addEventListener('pointercancel', this._onPointerUp);
+    }
+
+    stickInto(targetType, el, speed, cxOverride, cyOverride) {
+      if (typeof cxOverride === 'number') this.cx = cxOverride;
+      if (typeof cyOverride === 'number') this.cy = cyOverride;
+      const impactVx = this.vx;
+      const impactVy = this.vy;
+      this.stuck = true;
+      this.stuckTarget = targetType;
+      this.stuckEl = el || null;
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        this.stuckOffsetX = this.cx - rect.left;
+        this.stuckOffsetY = this.cy - rect.top;
+      }
+      this.vx = 0;
+      this.vy = 0;
+      this.omega = 0;
+      this.wobbleAmp = 0.16;
+      this.wobbleTime = 0;
+      if (this.onStick) {
+        this.onStick(speed, el || null, impactVx, impactVy);
+      }
+    }
+
+    step(dt) {
+      const safeDt = Math.max(dt, 0.008);
+      if (this.el) {
+        const ow = this.el.offsetWidth;
+        const oh = this.el.offsetHeight;
+        if (ow > 0) {
+          this.w = ow;
+          this.halfW = ow * 0.5;
+        }
+        if (oh > 0) this.h = oh;
+      }
+
+      if (this.heldByStickman) {
+        const tipNow = this.getTip();
+        this.tipSpeed = Math.hypot(tipNow.x - this.prevTipX, tipNow.y - this.prevTipY) / safeDt;
+        this.prevTipX = tipNow.x;
+        this.prevTipY = tipNow.y;
+        if (this.onStep) this.onStep(dt);
+        return;
+      }
+
+      if (this.stuck) {
+        this.wobbleTime += dt;
+        this.wobbleAmp *= Math.exp(-9 * dt);
+        if (this.stuckTarget === 'element') {
+          if (!this.stuckEl || this.stuckEl.offsetParent === null) {
+            this.stuck = false;
+            this.stuckTarget = null;
+            this.stuckEl = null;
+          } else {
+            const rect = this.stuckEl.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) {
+              this.stuck = false;
+              this.stuckTarget = null;
+              this.stuckEl = null;
+            } else {
+              this.cx = rect.left + this.stuckOffsetX;
+              this.cy = rect.top + this.stuckOffsetY;
+            }
+          }
+        }
+        this.tipSpeed = 0;
+        const tipNow = this.getTip();
+        this.prevTipX = tipNow.x;
+        this.prevTipY = tipNow.y;
+        if (this.onStep) this.onStep(dt);
+        return;
+      }
+
+      if (this.dragging) {
+        const instVx = (this.mouseX - this.prevMouseX) / safeDt;
+        const instVy = (this.mouseY - this.prevMouseY) / safeDt;
+        this.prevMouseX = this.mouseX;
+        this.prevMouseY = this.mouseY;
+
+        this.prevMouseVx = this.mouseVx;
+        this.prevMouseVy = this.mouseVy;
+        const smooth = 1 - Math.exp(-22 * dt);
+        this.mouseVx += (instVx - this.mouseVx) * smooth;
+        this.mouseVy += (instVy - this.mouseVy) * smooth;
+        const ax = Math.max(-9000, Math.min(9000, (this.mouseVx - this.prevMouseVx) / safeDt));
+        const ay = Math.max(-9000, Math.min(9000, (this.mouseVy - this.prevMouseVy) / safeDt));
+
+        if (this.grabMode === 'handle') {
+          const pivotDist = this.halfW * 0.66;
+          const L = 58;
+          const alpha = (Math.cos(this.angle) * (1200 - ay) + Math.sin(this.angle) * ax) / L;
+          this.omega = Math.max(-28, Math.min(28, (this.omega + alpha * dt) * Math.exp(-2.0 * dt)));
+          this.angle += this.omega * dt;
+          this.cx = this.mouseX + Math.cos(this.angle) * pivotDist;
+          this.cy = this.mouseY + Math.sin(this.angle) * pivotDist;
+        } else {
+          this.omega = 0;
+          const diff = Math.atan2(Math.sin(-this.angle), Math.cos(-this.angle));
+          this.angle += diff * Math.min(1, 16 * dt);
+          if (Math.abs(diff) < 0.01) this.angle = 0;
+          this.cx = this.mouseX - this.grabOffsetX;
+          this.cy = this.mouseY - this.grabOffsetY;
+        }
+
+        const tipNow = this.getTip();
+        this.tipSpeed = Math.hypot(tipNow.x - this.prevTipX, tipNow.y - this.prevTipY) / safeDt;
+        this.prevTipX = tipNow.x;
+        this.prevTipY = tipNow.y;
+        if (this.onStep) this.onStep(dt);
+        return;
+      }
+
+      // Free flight
+      this.vy += 1300 * dt;
+      this.vx *= Math.exp(-0.2 * dt);
+      this.omega *= Math.exp(-0.35 * dt);
+      this.cx += this.vx * dt;
+      this.cy += this.vy * dt;
+      this.angle += this.omega * dt;
+
+      const speed = Math.hypot(this.vx, this.vy);
+      const bx = Math.cos(this.angle);
+      const by = Math.sin(this.angle);
+      const tip = this.getTip();
+
+      // Check sticking into UI buttons
+      if (speed > 260 && this.getStickTargets) {
+        const vDotB = (this.vx * bx + this.vy * by) / speed;
+        if (vDotB > 0.25) {
+          const targets = this.getStickTargets();
+          for (const t of targets) {
+            const r = t.rect;
+            if (tip.x >= r.left && tip.x <= r.right && tip.y >= r.top && tip.y <= r.bottom) {
+              this.stickInto('element', t.el, speed);
+              const tipAfter = this.getTip();
+              this.prevTipX = tipAfter.x;
+              this.prevTipY = tipAfter.y;
+              this.tipSpeed = 0;
+              if (this.onStep) this.onStep(dt);
+              return;
+            }
+          }
+        }
+      }
+
+      const winW = window.innerWidth || 1280;
+      const winH = window.innerHeight || 800;
+      const bladeLen = this.halfW * 0.9;
+      const dx = bx * bladeLen;
+      const dy = by * bladeLen;
+      const tipX = this.cx + dx;
+      const tipY = this.cy + dy;
+      const pomX = this.cx - dx;
+      const pomY = this.cy - dy;
+
+      // Check sticking into walls or floor
+      if (speed > 260) {
+        if (tipX <= 4 && -bx > 0.35) {
+          this.stickInto('wall', null, speed, -6 + 4 - dx, this.cy);
+        } else if (tipX >= winW - 4 && bx > 0.35) {
+          this.stickInto('wall', null, speed, winW + 6 - 4 - dx, this.cy);
+        } else if (tipY <= 4 && -by > 0.35) {
+          this.stickInto('wall', null, speed, this.cx, -6 + 4 - dy);
+        } else if (tipY >= winH - 4 && by > 0.35) {
+          this.stickInto('floor', null, speed, this.cx, winH + 4 - dy);
+        }
+      }
+
+      if (!this.stuck) {
+        let impact = 0;
+        const restitution = 0.30;
+        const minX = Math.min(tipX, pomX);
+        const maxX = Math.max(tipX, pomX);
+        const minY = Math.min(tipY, pomY) - 8;
+        const maxY = Math.max(tipY, pomY) + 8;
+
+        if (minX < 0) {
+          this.cx += -minX;
+          impact = Math.max(impact, Math.abs(this.vx));
+          this.vx = Math.abs(this.vx) * restitution;
+          this.omega *= -0.5;
+        } else if (maxX > winW) {
+          this.cx -= maxX - winW;
+          impact = Math.max(impact, Math.abs(this.vx));
+          this.vx = -Math.abs(this.vx) * restitution;
+          this.omega *= -0.5;
+        }
+
+        if (minY < 0) {
+          this.cy += -minY;
+          impact = Math.max(impact, Math.abs(this.vy));
+          this.vy = Math.abs(this.vy) * restitution;
+          this.omega *= 0.6;
+        } else if (maxY > winH) {
+          this.cy -= maxY - winH;
+          impact = Math.max(impact, Math.abs(this.vy));
+          if (Math.abs(this.vy) < 48) {
+            this.vy = 0;
+            this.vx *= Math.exp(-8 * dt);
+            if (Math.abs(this.vx) < 10) this.vx = 0;
+            const targetFlat = Math.cos(this.angle) >= 0 ? 0 : Math.PI;
+            const diff = Math.atan2(Math.sin(targetFlat - this.angle), Math.cos(targetFlat - this.angle));
+            this.angle += diff * Math.min(1, 14 * dt);
+            this.omega *= Math.exp(-12 * dt);
+          } else {
+            this.vy = -Math.abs(this.vy) * restitution;
+            this.vx *= 0.8;
+            this.omega *= 0.65;
+          }
+        }
+
+        if (impact > 180 && this.onBounce) {
+          this.onBounce(impact);
+        }
+      }
+
+      const tipNow = this.getTip();
+      this.tipSpeed = Math.hypot(tipNow.x - this.prevTipX, tipNow.y - this.prevTipY) / safeDt;
+      this.prevTipX = tipNow.x;
+      this.prevTipY = tipNow.y;
+      if (this.onStep) this.onStep(dt);
+    }
+
+    applyTransform() {
+      const wobble =
+        this.stuck && this.wobbleAmp > 0.002
+          ? Math.sin(this.wobbleTime * 38) * this.wobbleAmp
+          : 0;
+      const renderAngle = this.angle + wobble;
+      const left = Math.round(this.cx - this.halfW);
+      const top = Math.round(this.cy - this.h * 0.5);
+      this.el.style.transform = `translate3d(${left}px, ${top}px, 0) rotate(${renderAngle.toFixed(4)}rad)`;
+    }
+  }
+
+  class AsciiDreamDiary {
+    constructor(el, inputEl, closeBtnEl, options = {}) {
+      this.el = el;
+      this.inputEl = inputEl;
+      this.closeBtnEl = closeBtnEl;
+      this.onStep = typeof options.onStep === 'function' ? options.onStep : null;
+      this.onType = typeof options.onType === 'function' ? options.onType : null;
+      this.onClose = typeof options.onClose === 'function' ? options.onClose : null;
+
+      this.active = false;
+      this.dragging = false;
+      this.x = 0;
+      this.y = 0;
+      this.vx = 0;
+      this.vy = 0;
+      this.grabOffsetX = 0;
+      this.grabOffsetY = 0;
+      this.samples = [];
+      this.rafId = 0;
+      this.lastTime = 0;
+
+      this.maxLines = 8;
+      this.lastValidValue = '';
+      this._full = false;
+
+      if (this.el && this.inputEl) {
+        this.bindEvents();
+      }
+    }
+
+    toggle() {
+      if (this.active) {
+        this.despawn();
+        return false;
+      }
+      this.spawn();
+      return true;
+    }
+
+    spawn() {
+      if (!this.el || this.active) return;
+      this.active = true;
+      this.dragging = false;
+      this.samples = [];
+      this.el.classList.remove('is-grabbed');
+      this.el.hidden = false;
+
+      const w = this.el.offsetWidth || 260;
+      const h = this.el.offsetHeight || 224;
+      const winW = window.innerWidth || 1280;
+      const winH = window.innerHeight || 800;
+      this.x = Math.max(12, Math.min(winW - w - 12, winW * 0.52 - w * 0.5));
+      this.y = Math.max(12, Math.min(winH - h - 12, winH * 0.26));
+      this.vx = (Math.random() - 0.5) * 40;
+      this.vy = (Math.random() - 0.5) * 30;
+      this.applyTransform();
+      this.refreshFullCache();
+
+      this.lastTime = performance.now();
+      const loop = (now) => {
+        if (!this.active) return;
+        const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+        this.lastTime = now;
+        this.step(dt);
+        this.applyTransform();
+        this.rafId = requestAnimationFrame(loop);
+      };
+      this.rafId = requestAnimationFrame(loop);
+    }
+
+    despawn() {
+      if (!this.el || !this.active) return;
+      this.active = false;
+      this.dragging = false;
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+      this.el.classList.remove('is-grabbed');
+      this.el.hidden = true;
+    }
+
+    isFull() {
+      return this._full;
+    }
+
+    fitsCurrentBox() {
+      if (!this.inputEl) return false;
+      const lines = this.inputEl.value.split('\n');
+      if (lines.length > this.maxLines) return false;
+      return this.inputEl.scrollHeight <= this.inputEl.clientHeight + 1;
+    }
+
+    refreshFullCache() {
+      if (!this.inputEl || !this.active) {
+        this._full = false;
+        return;
+      }
+      const prev = this.inputEl.value;
+      const active = document.activeElement === this.inputEl;
+      const selStart = active ? this.inputEl.selectionStart : 0;
+      const selEnd = active ? this.inputEl.selectionEnd : 0;
+      this.inputEl.value = this.lastValidValue + '6';
+      this._full = !this.fitsCurrentBox();
+      this.inputEl.value = prev;
+      if (active) {
+        try {
+          this.inputEl.setSelectionRange(selStart, selEnd);
+        } catch (_) {
+          // ignore
+        }
+      }
+    }
+
+    appendChar(ch) {
+      if (!this.inputEl || !this.active) return false;
+      const next = this.lastValidValue + ch;
+      this.inputEl.value = next;
+      if (!this.fitsCurrentBox()) {
+        this.inputEl.value = this.lastValidValue;
+        this._full = true;
+        return false;
+      }
+      this.lastValidValue = next;
+      if (document.activeElement === this.inputEl) {
+        const end = next.length;
+        try {
+          this.inputEl.setSelectionRange(end, end);
+        } catch (_) {
+          // ignore
+        }
+      }
+      this.refreshFullCache();
+      return true;
+    }
+
+    applyImpulse(dvx, dvy) {
+      if (!this.active || this.dragging) return;
+      const clampVel = (v) => Math.max(-1200, Math.min(1200, v));
+      this.vx = clampVel(this.vx + dvx);
+      this.vy = clampVel(this.vy + dvy);
+    }
+
+    getBox() {
+      const w = this.el ? this.el.offsetWidth || 260 : 260;
+      const h = this.el ? this.el.offsetHeight || 224 : 224;
+      return {
+        left: this.x,
+        right: this.x + w,
+        top: this.y,
+        bottom: this.y + h,
+        cx: this.x + w * 0.5,
+        cy: this.y + h * 0.5,
+        w,
+        h
+      };
+    }
+
+    bindEvents() {
+      this._onInput = () => {
+        if (!this.fitsCurrentBox()) {
+          const pos = Math.min(this.lastValidValue.length, this.inputEl.selectionStart || 0);
+          this.inputEl.value = this.lastValidValue;
+          try {
+            this.inputEl.setSelectionRange(pos, pos);
+          } catch (_) {
+            // ignore
+          }
+          this.refreshFullCache();
+          return;
+        }
+        this.lastValidValue = this.inputEl.value;
+        this.refreshFullCache();
+        if (this.onType) {
+          this.onType();
+        }
+      };
+
+      this._onKeyDown = (e) => {
+        if (e.key === 'Enter') {
+          const val = this.inputEl.value;
+          const start = this.inputEl.selectionStart || 0;
+          const end = this.inputEl.selectionEnd || 0;
+          const candidate = val.slice(0, start) + '\n' + val.slice(end);
+          if (candidate.split('\n').length > this.maxLines) {
+            e.preventDefault();
+          }
+        }
+      };
+
+      this.inputEl.addEventListener('input', this._onInput);
+      this.inputEl.addEventListener('keydown', this._onKeyDown);
+
+      if (this.closeBtnEl) {
+        this.closeBtnEl.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.despawn();
+          if (this.onClose) {
+            this.onClose();
+          }
+        });
+      }
+
+      this._onPointerDown = (e) => {
+        if (!this.active) return;
+        if (e.target === this.inputEl || (this.closeBtnEl && this.closeBtnEl.contains(e.target))) {
+          return;
+        }
+        e.preventDefault();
+        this.dragging = true;
+        this.vx = 0;
+        this.vy = 0;
+        this.grabOffsetX = e.clientX - this.x;
+        this.grabOffsetY = e.clientY - this.y;
+        this.samples = [{ x: e.clientX, y: e.clientY, t: performance.now() }];
+        this.el.classList.add('is-grabbed');
+        if (this.el.setPointerCapture) {
+          try {
+            this.el.setPointerCapture(e.pointerId);
+          } catch (_) {
+            // ignore
+          }
+        }
+      };
+
+      this._onPointerMove = (e) => {
+        if (!this.active || !this.dragging) return;
+        this.x = e.clientX - this.grabOffsetX;
+        this.y = e.clientY - this.grabOffsetY;
+        const now = performance.now();
+        this.samples.push({ x: e.clientX, y: e.clientY, t: now });
+        while (this.samples.length > 2 && now - this.samples[0].t > 85) {
+          this.samples.shift();
+        }
+        this.applyTransform();
+      };
+
+      this._onPointerUp = () => {
+        if (!this.dragging) return;
+        this.dragging = false;
+        this.el.classList.remove('is-grabbed');
+        if (this.samples.length >= 2) {
+          const first = this.samples[0];
+          const last = this.samples[this.samples.length - 1];
+          const dtSec = Math.max(0.012, (last.t - first.t) / 1000);
+          const clampVel = (v) => Math.max(-1600, Math.min(1600, v));
+          this.vx = clampVel((last.x - first.x) / dtSec);
+          this.vy = clampVel((last.y - first.y) / dtSec);
+        }
+        this.samples = [];
+      };
+
+      this.el.addEventListener('pointerdown', this._onPointerDown);
+      window.addEventListener('pointermove', this._onPointerMove);
+      window.addEventListener('pointerup', this._onPointerUp);
+      window.addEventListener('pointercancel', this._onPointerUp);
+    }
+
+    step(dt) {
+      const w = this.el ? this.el.offsetWidth || 260 : 260;
+      const h = this.el ? this.el.offsetHeight || 224 : 224;
+      const minX = 8;
+      const minY = 8;
+      const maxX = Math.max(minX, (window.innerWidth || 1280) - w - 8);
+      const maxY = Math.max(minY, (window.innerHeight || 800) - h - 8);
+
+      if (!this.dragging) {
+        const damp = Math.exp(-2.4 * dt);
+        this.vx *= damp;
+        this.vy *= damp;
+        if (Math.hypot(this.vx, this.vy) < 6) {
+          this.vx = 0;
+          this.vy = 0;
+        }
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+
+        const restitution = 0.55;
+        if (this.x < minX) {
+          this.x = minX;
+          this.vx = Math.abs(this.vx) * restitution;
+        } else if (this.x > maxX) {
+          this.x = maxX;
+          this.vx = -Math.abs(this.vx) * restitution;
+        }
+        if (this.y < minY) {
+          this.y = minY;
+          this.vy = Math.abs(this.vy) * restitution;
+        } else if (this.y > maxY) {
+          this.y = maxY;
+          this.vy = -Math.abs(this.vy) * restitution;
+        }
+      }
+
+      if (this.onStep) {
+        this.onStep(dt);
+      }
+    }
+
+    applyTransform() {
+      this.el.style.transform = `translate3d(${Math.round(this.x)}px, ${Math.round(this.y)}px, 0)`;
+    }
+  }
+
   global.AsciiPolyhedronEngine = AsciiPolyhedronEngine;
   global.AsciiParticleField = AsciiParticleField;
   global.AsciiPhysicsCube = AsciiPhysicsCube;
+  global.AsciiStickman = AsciiStickman;
+  global.AsciiSword = AsciiSword;
+  global.AsciiDreamDiary = AsciiDreamDiary;
 })(window);

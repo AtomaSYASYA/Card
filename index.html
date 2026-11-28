@@ -7,9 +7,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=JetBrains+Mono:wght@400;500&family=VT323&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=2" />
-  <script src="ascii-engine.js?v=2" defer></script>
-  <script src="app.js?v=2" defer></script>
+  <link rel="stylesheet" href="styles.css?v=3" />
+  <script src="ascii-engine.js?v=3" defer></script>
+  <script src="app.js?v=3" defer></script>
 </head>
 <body>
   <div class="enter-screen" id="enter-screen" role="dialog" aria-label="Enter site">
@@ -84,6 +84,53 @@
               </div>
             </div>
           </div>
+          <div class="garden-wrap" id="garden-wrap" hidden>
+            <pre class="garden-door" id="garden-door" aria-label="ASCII locked garden door"></pre>
+            <div class="garden-keypad" id="garden-keypad" aria-label="4-digit numeric keypad">
+              <div class="garden-kp-rule" aria-hidden="true">+-------------+</div>
+              <div class="garden-kp-row">
+                <span class="garden-kp-edge" aria-hidden="true">|</span>
+                <span class="garden-display" id="garden-display" aria-live="polite">[ _ _ _ _ ]</span>
+                <span class="garden-kp-edge" aria-hidden="true">|</span>
+              </div>
+              <div class="garden-kp-rule" aria-hidden="true">+-------------+</div>
+              <div class="garden-kp-row">
+                <span class="garden-kp-edge" aria-hidden="true">|</span>
+                <div class="garden-keys">
+                  <button type="button" class="garden-key" data-digit="1">[1]</button>
+                  <button type="button" class="garden-key" data-digit="2">[2]</button>
+                  <button type="button" class="garden-key" data-digit="3">[3]</button>
+                </div>
+                <span class="garden-kp-edge" aria-hidden="true">|</span>
+              </div>
+              <div class="garden-kp-row">
+                <span class="garden-kp-edge" aria-hidden="true">|</span>
+                <div class="garden-keys">
+                  <button type="button" class="garden-key" data-digit="4">[4]</button>
+                  <button type="button" class="garden-key" data-digit="5">[5]</button>
+                  <button type="button" class="garden-key" data-digit="6">[6]</button>
+                </div>
+                <span class="garden-kp-edge" aria-hidden="true">|</span>
+              </div>
+              <div class="garden-kp-row">
+                <span class="garden-kp-edge" aria-hidden="true">|</span>
+                <div class="garden-keys">
+                  <button type="button" class="garden-key" data-digit="7">[7]</button>
+                  <button type="button" class="garden-key" data-digit="8">[8]</button>
+                  <button type="button" class="garden-key" data-digit="9">[9]</button>
+                </div>
+                <span class="garden-kp-edge" aria-hidden="true">|</span>
+              </div>
+              <div class="garden-kp-row">
+                <span class="garden-kp-edge" aria-hidden="true">|</span>
+                <div class="garden-keys garden-keys-single">
+                  <button type="button" class="garden-key" data-digit="0">[0]</button>
+                </div>
+                <span class="garden-kp-edge" aria-hidden="true">|</span>
+              </div>
+              <div class="garden-kp-rule" aria-hidden="true">+-------------+</div>
+            </div>
+          </div>
           <div class="stage-meta" id="stage-meta"></div>
           <div class="stage-progress" id="stage-progress" aria-hidden="true"></div>
           <div class="ascii-deco stage-deco-bottom" id="stage-deco-bottom" aria-hidden="true"></div>
@@ -93,12 +140,49 @@
   </main>
 
   <pre class="physics-cube" id="physics-cube" aria-label="Interactive ASCII physics cube" hidden></pre>
+  <pre class="ascii-stickman" id="ascii-stickman" aria-label="Interactive ASCII stickman" hidden></pre>
+  <pre class="ascii-sword" id="ascii-sword" aria-label="Interactive ASCII sword" hidden></pre>
+  <section class="dream-diary" id="dream-diary" aria-label="Dream diary notebook" hidden>
+    <div class="dream-diary-bar" id="dream-diary-bar">
+      <span class="dream-diary-edge">+-- // dream_diary ------------</span>
+      <button type="button" class="dream-diary-close" id="dream-diary-close" aria-label="Close diary">[x]</button>
+      <span class="dream-diary-edge">+</span>
+    </div>
+    <div class="dream-diary-body">
+      <pre class="dream-diary-side" aria-hidden="true">|
+|
+|
+|
+|
+|
+|
+|</pre>
+      <textarea
+        class="dream-diary-input"
+        id="dream-diary-input"
+        rows="8"
+        cols="30"
+        spellcheck="false"
+        autocomplete="off"
+        aria-label="Dream diary notes (8 lines max)"
+      ></textarea>
+      <pre class="dream-diary-side" aria-hidden="true">|
+|
+|
+|
+|
+|
+|
+|</pre>
+    </div>
+    <div class="dream-diary-bar dream-diary-bottom" aria-hidden="true">+----------------------------------+</div>
+  </section>
   <button type="button" class="ascii-cat" id="ascii-cat" aria-label="ASCII cat" hidden></button>
 
   <div class="nosignal-screen" id="nosignal-screen" role="dialog" aria-modal="true" aria-label="No signal" hidden>
     <div class="nosignal-content" id="nosignal-content">
-      <div class="nosignal-title" data-text="NO SIGNAL">NO SIGNAL</div>
-      <div class="nosignal-sub" data-text="无信号">无信号</div>
+      <div class="nosignal-title" id="nosignal-title" data-text="NO SIGNAL">NO SIGNAL</div>
+      <div class="nosignal-sub" id="nosignal-sub" data-text="无信号">无信号</div>
     </div>
     <canvas class="nosignal-canvas" id="nosignal-canvas" aria-hidden="true"></canvas>
     <div class="nosignal-scanlines" aria-hidden="true"></div>
