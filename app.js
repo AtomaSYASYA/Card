@@ -56,15 +56,45 @@
   const MUSIC_TRACKS = [
     { id: 'Florescent_city', src: 'assets/Florescent_city.mp3' },
     { id: 'Deep_swim', src: 'assets/Deep_swim.mp3' },
-    { id: 'NML', src: 'assets/NML.mp3' }
+    { id: 'NML', src: 'assets/NML.mp3' },
+    { id: 'Waaaaterfront', src: 'assets/Waaaaterfront.mp3' },
+    { id: 'BBuster', src: 'assets/BBuster.mp3' }
   ];
 
   class SoundEngine {
     constructor() {
       this.ctx = null;
-      this.buffers = { type: null, click: null, nosignal: null, meow: null, cmd: null, bounce: null, squish: null };
-      this.pools = { type: [], click: [], meow: [], cmd: [], bounce: [], squish: [] };
-      this.poolCursor = { type: 0, click: 0, meow: 0, cmd: 0, bounce: 0, squish: 0 };
+      this.buffers = {
+        type: null,
+        click: null,
+        nosignal: null,
+        meow: null,
+        cmd: null,
+        bounce: null,
+        squish: null,
+        passUnlock: null,
+        gardenDenied: null
+      };
+      this.pools = {
+        type: [],
+        click: [],
+        meow: [],
+        cmd: [],
+        bounce: [],
+        squish: [],
+        passUnlock: [],
+        gardenDenied: []
+      };
+      this.poolCursor = {
+        type: 0,
+        click: 0,
+        meow: 0,
+        cmd: 0,
+        bounce: 0,
+        squish: 0,
+        passUnlock: 0,
+        gardenDenied: 0
+      };
       this.lastTypeTime = 0;
       this.lastBounceTime = 0;
       this.unlocked = false;
@@ -108,6 +138,8 @@
       this.pools.cmd = makePool('assets/cmd.mp3', 4, 0.72);
       this.pools.bounce = makePool('assets/bounce.mp3', 4, 0.68);
       this.pools.squish = makePool('assets/squish.mp3', 3, 0.85);
+      this.pools.passUnlock = makePool('assets/pass_unlock.mp3', 3, 0.78);
+      this.pools.gardenDenied = makePool('assets/garden_denied.mp3', 3, 0.78);
 
       const ns = new Audio('assets/nosignal.mp3');
       ns.preload = 'auto';
@@ -138,6 +170,8 @@
         this.loadBuffer('cmd', 'assets/cmd.mp3');
         this.loadBuffer('bounce', 'assets/bounce.mp3');
         this.loadBuffer('squish', 'assets/squish.mp3');
+        this.loadBuffer('passUnlock', 'assets/pass_unlock.mp3');
+        this.loadBuffer('gardenDenied', 'assets/garden_denied.mp3');
         this.nosignalReadyPromise = this.loadSeamlessLoop('nosignal', 'assets/nosignal.mp3');
         this.gardenReadyPromise = this.loadSeamlessLoop('garden', 'assets/garden_early.mp3');
       } catch (_) {
@@ -329,6 +363,18 @@
     playSquish() {
       if (!this.playFromBuffer('squish', 0.85, 0)) {
         this.playFromPool('squish', 0);
+      }
+    }
+
+    playPassUnlock() {
+      if (!this.playFromBuffer('passUnlock', 0.78, 0)) {
+        this.playFromPool('passUnlock', 0);
+      }
+    }
+
+    playGardenDenied() {
+      if (!this.playFromBuffer('gardenDenied', 0.78, 0)) {
+        this.playFromPool('gardenDenied', 0);
       }
     }
 
@@ -1748,14 +1794,35 @@
     update();
   }
 
+  const TOTAL_PASSWORDS = 11;
+  const discoveredPasswords = new Set();
+  const passCounterEl = document.getElementById('pass-counter');
+  let passCounterTimer = 0;
+
+  function registerPasswordDiscovery(passKey) {
+    if (discoveredPasswords.has(passKey)) return false;
+    discoveredPasswords.add(passKey);
+    if (passCounterEl) {
+      passCounterEl.textContent = `[${discoveredPasswords.size}/${TOTAL_PASSWORDS}]`;
+      passCounterEl.classList.add('is-updated');
+      clearTimeout(passCounterTimer);
+      passCounterTimer = setTimeout(() => {
+        if (passCounterEl) passCounterEl.classList.remove('is-updated');
+      }, 450);
+    }
+    soundEngine.playPassUnlock();
+    return true;
+  }
+
   function handlePasswordAttempt(rawPass, logEl) {
     const pass = rawPass.trim().toLowerCase();
     if (pass === SECRET_PASSWORD) {
+      registerPasswordDiscovery(pass);
       triggerNoSignalSequence();
       return;
     }
     if (pass === 'cubic') {
-      soundEngine.playCommand();
+      if (!registerPasswordDiscovery(pass)) soundEngine.playCommand();
       if (physicsCube) {
         const spawned = physicsCube.toggle();
         appendConsoleLine(logEl, spawned ? 'cubic -> spawned' : 'cubic -> removed');
@@ -1763,19 +1830,29 @@
       return;
     }
     if (pass === 'i_see_you') {
-      soundEngine.playCommand();
+      if (!registerPasswordDiscovery(pass)) soundEngine.playCommand();
+      if (paintActive) {
+        closePaintImmediate();
+      }
+      if (gardenActive) {
+        closeGardenDoorImmediate();
+      }
+      stageFrameEl.hidden = false;
+      stageMetaEl.hidden = false;
+      stageProgressEl.hidden = false;
+      engine.resume();
       engine.triggerEyeMode(20000);
       appendConsoleLine(logEl, 'eye -> watching...');
       return;
     }
     if (pass === 'noclip') {
-      soundEngine.playCommand();
+      if (!registerPasswordDiscovery(pass)) soundEngine.playCommand();
       triggerNoclip();
       appendConsoleLine(logEl, 'gravity -> disabled');
       return;
     }
     if (pass === 'rain') {
-      soundEngine.playCommand();
+      if (!registerPasswordDiscovery(pass)) soundEngine.playCommand();
       if (particleField) {
         particleField.triggerRain(5000);
       }
@@ -1783,20 +1860,20 @@
       return;
     }
     if (pass === 'mewstatic') {
-      soundEngine.playCommand();
+      if (!registerPasswordDiscovery(pass)) soundEngine.playCommand();
       toggleCat().then((spawned) => {
         appendConsoleLine(logEl, spawned ? 'mewstatic -> spawned' : 'mewstatic -> hidden');
       });
       return;
     }
     if (pass === 'mona_lisa') {
-      soundEngine.playCommand();
+      if (!registerPasswordDiscovery(pass)) soundEngine.playCommand();
       const opened = togglePaintCanvas();
       appendConsoleLine(logEl, opened ? 'mona_lisa -> canvas 128x128' : 'mona_lisa -> closed');
       return;
     }
     if (pass === 'humanoidroot') {
-      soundEngine.playCommand();
+      if (!registerPasswordDiscovery(pass)) soundEngine.playCommand();
       if (stickman) {
         const spawned = stickman.toggle();
         appendConsoleLine(logEl, spawned ? 'humanoidroot -> spawned' : 'humanoidroot -> removed');
@@ -1804,7 +1881,7 @@
       return;
     }
     if (pass === 'swordmachine') {
-      soundEngine.playCommand();
+      if (!registerPasswordDiscovery(pass)) soundEngine.playCommand();
       if (sword) {
         const spawned = sword.toggle();
         if (!spawned && stickman) {
@@ -1815,7 +1892,7 @@
       return;
     }
     if (pass === 'dream_diary') {
-      soundEngine.playCommand();
+      if (!registerPasswordDiscovery(pass)) soundEngine.playCommand();
       if (dreamDiary) {
         const opened = dreamDiary.toggle();
         appendConsoleLine(logEl, opened ? 'dream_diary -> opened' : 'dream_diary -> closed');
@@ -1823,7 +1900,7 @@
       return;
     }
     if (pass === 'garden_entrance') {
-      soundEngine.playCommand();
+      if (!registerPasswordDiscovery(pass)) soundEngine.playCommand();
       const opened = toggleGardenDoor();
       appendConsoleLine(logEl, opened ? 'garden_entrance -> door appeared' : 'garden_entrance -> closed');
       return;
@@ -2330,7 +2407,7 @@
           triggerNoSignalSequence('garden');
         }, 220);
       } else {
-        soundEngine.playCommand();
+        soundEngine.playGardenDenied();
         if (gardenDisplayEl) {
           gardenDisplayEl.textContent = 'DENIED';
           gardenDisplayEl.classList.add('is-denied');
@@ -2517,7 +2594,7 @@
         } else {
           appendConsoleLine(
             logEl,
-            `track not found: ${arg} (Florescent_city, Deep_swim, NML)`,
+            `track not found: ${arg} (${MUSIC_TRACKS.map((t) => t.id).join(', ')})`,
             'is-err'
           );
         }
