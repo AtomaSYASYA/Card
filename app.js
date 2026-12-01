@@ -54,7 +54,7 @@
   const GLITCH_BAR_CHARS = '!#@%░▒▓/\\|?#';
   const SECRET_PASSWORD = 'avoid';
   const MUSIC_TRACKS = [
-    { id: 'CandleLight', src: 'assets/CandleLight.m4a' },
+    { id: 'CandleLight', src: 'assets/CandleLight.mp3' },
     { id: 'Florescent_city', src: 'assets/Florescent_city.mp3' },
     { id: 'Deep_swim', src: 'assets/Deep_swim.mp3' },
     { id: 'NML', src: 'assets/NML.mp3' },
