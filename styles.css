@@ -167,6 +167,80 @@ body {
   transform: scale(1.12);
 }
 
+.ny-countdown {
+  position: fixed;
+  top: 50px;
+  right: 16px;
+  z-index: 6;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--fg-dim);
+  pointer-events: none;
+  user-select: none;
+  text-align: right;
+  text-transform: uppercase;
+}
+
+/* CRT phosphor glow / bloom (enabled by default, toggled via /glow) */
+body:not(.is-glow-off) .viewport {
+  text-shadow:
+    0 0 6px rgba(232, 232, 232, 0.24),
+    0 0 18px rgba(232, 232, 232, 0.08);
+}
+
+body:not(.is-glow-off) .brand-mark,
+body:not(.is-glow-off) .clock-time,
+body:not(.is-glow-off) .pass-counter,
+body:not(.is-glow-off) .ny-countdown,
+body:not(.is-glow-off) .ascii-stage,
+body:not(.is-glow-off) .avoid-text,
+body:not(.is-glow-off) .garden-early-text,
+body:not(.is-glow-off) .garden-door,
+body:not(.is-glow-off) .nosignal-title {
+  text-shadow:
+    0 0 8px rgba(242, 242, 242, 0.42),
+    0 0 22px rgba(242, 242, 242, 0.16);
+}
+
+body:not(.is-glow-off) #bg-particles,
+body:not(.is-glow-off) #ascii-canvas,
+body:not(.is-glow-off) #ml-canvas,
+body:not(.is-glow-off) #stick-canvas {
+  filter: drop-shadow(0 0 6px rgba(232, 232, 232, 0.34))
+    drop-shadow(0 0 18px rgba(232, 232, 232, 0.14));
+}
+
+body:not(.is-glow-off) .console-drawer,
+body:not(.is-glow-off) .overlay-panel,
+body:not(.is-glow-off) .garden-keypad {
+  box-shadow:
+    0 0 26px rgba(232, 232, 232, 0.08),
+    inset 0 0 18px rgba(232, 232, 232, 0.03);
+}
+
+body:not(.is-glow-off) .nav-btn:hover,
+body:not(.is-glow-off) .nav-btn.is-active,
+body:not(.is-glow-off) .console-toggle:hover,
+body:not(.is-glow-off) .console-toggle.is-open,
+body:not(.is-glow-off) .garden-key:hover,
+body:not(.is-glow-off) .garden-key:active {
+  box-shadow: 0 0 12px rgba(232, 232, 232, 0.18);
+}
+
+body:not(.is-glow-off) .viewport::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    rgba(255, 255, 255, 0.045) 0%,
+    rgba(255, 255, 255, 0.015) 45%,
+    transparent 75%
+  );
+}
+
 .rail {
   position: fixed;
   left: 50%;
@@ -1049,6 +1123,13 @@ body {
     top: 24px;
     right: 10px;
     font-size: 10px;
+  }
+
+  .ny-countdown {
+    top: 38px;
+    right: 10px;
+    font-size: 9px;
+    letter-spacing: 0.1em;
   }
 }
 

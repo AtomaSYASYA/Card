@@ -1101,6 +1101,8 @@
       this.passwordFlyer = null;
       this.rainRemaining = 0;
       this.rainDrops = [];
+      this.snowflakes = [];
+      this.snowTime = 0;
       this.running = false;
       this.lastTime = 0;
       this.rafId = 0;
@@ -1126,6 +1128,28 @@
       if (this.particles.length > targetCount) {
         this.particles.length = targetCount;
       }
+
+      const snowCount = this.width < 640 ? 45 : 85;
+      while (this.snowflakes.length < snowCount) {
+        this.snowflakes.push(this.makeSnowflake(true));
+      }
+      if (this.snowflakes.length > snowCount) {
+        this.snowflakes.length = snowCount;
+      }
+    }
+
+    makeSnowflake(randomY = false) {
+      return {
+        x: Math.random() * this.width,
+        y: randomY ? Math.random() * this.height : -10 - Math.random() * 24,
+        vy: 28 + Math.random() * 44,
+        vx: (Math.random() - 0.5) * 14,
+        swayAmp: 6 + Math.random() * 14,
+        swaySpeed: 0.7 + Math.random() * 1.4,
+        swayPhase: Math.random() * Math.PI * 2,
+        size: 10 + Math.random() * 7,
+        baseAlpha: 0.24 + Math.random() * 0.42
+      };
     }
 
     makeParticle(randomY) {
@@ -1295,6 +1319,19 @@
         if (p.x < -20) p.x = this.width + 16;
         else if (p.x > this.width + 20) p.x = -16;
       }
+
+      this.snowTime += dt;
+      for (let i = 0; i < this.snowflakes.length; i += 1) {
+        const s = this.snowflakes[i];
+        s.y += s.vy * dt;
+        s.x += (s.vx + Math.sin(this.snowTime * s.swaySpeed + s.swayPhase) * s.swayAmp) * dt;
+        if (s.y > this.height + 16) {
+          s.y = -12;
+          s.x = Math.random() * this.width;
+        }
+        if (s.x < -16) s.x = this.width + 12;
+        else if (s.x > this.width + 16) s.x = -12;
+      }
     }
 
     draw(timeSec) {
@@ -1313,6 +1350,15 @@
         ctx.font = `${p.size}px 'JetBrains Mono', Consolas, monospace`;
         ctx.fillStyle = `rgba(232, 232, 232, ${alpha.toFixed(3)})`;
         ctx.fillText(p.glyph, p.x, p.y);
+      }
+
+      for (let i = 0; i < this.snowflakes.length; i += 1) {
+        const s = this.snowflakes[i];
+        const shimmer = 0.8 + Math.sin(timeSec * 2.1 + s.swayPhase) * 0.2;
+        const alpha = s.baseAlpha * shimmer * fade;
+        ctx.font = `${s.size}px 'JetBrains Mono', Consolas, monospace`;
+        ctx.fillStyle = `rgba(242, 242, 242, ${alpha.toFixed(3)})`;
+        ctx.fillText('*', s.x, s.y);
       }
 
       if (this.passwordFlyer) {

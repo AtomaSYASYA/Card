@@ -54,6 +54,7 @@
   const GLITCH_BAR_CHARS = '!#@%░▒▓/\\|?#';
   const SECRET_PASSWORD = 'avoid';
   const MUSIC_TRACKS = [
+    { id: 'CandleLight', src: 'assets/CandleLight.m4a' },
     { id: 'Florescent_city', src: 'assets/Florescent_city.mp3' },
     { id: 'Deep_swim', src: 'assets/Deep_swim.mp3' },
     { id: 'NML', src: 'assets/NML.mp3' },
@@ -1799,6 +1800,24 @@
   const passCounterEl = document.getElementById('pass-counter');
   let passCounterTimer = 0;
 
+  const nyCountdownEl = document.getElementById('ny-countdown');
+
+  function computeDaysUntilNewYear() {
+    const now = new Date();
+    const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    const nextYearUtc = Date.UTC(now.getFullYear() + 1, 0, 1);
+    return Math.max(0, Math.round((nextYearUtc - todayUtc) / 86400000));
+  }
+
+  function updateNewYearCountdown() {
+    if (!nyCountdownEl) return;
+    const days = computeDaysUntilNewYear();
+    nyCountdownEl.textContent = `${days} DAYS UNTIL NEW YEAR!!`;
+  }
+
+  updateNewYearCountdown();
+  setInterval(updateNewYearCountdown, 60000);
+
   function registerPasswordDiscovery(passKey) {
     if (discoveredPasswords.has(passKey)) return false;
     discoveredPasswords.add(passKey);
@@ -2621,10 +2640,15 @@
       soundEngine.playCommand();
       const res = soundEngine.setMusicMuted(false);
       appendConsoleLine(logEl, `music -> unmuted [${res.volume}%]`);
+    } else if (cmd === '/glow' || cmd === 'glow' || cmd === '/bloom' || cmd === 'bloom') {
+      soundEngine.playCommand();
+      const isOff = document.body.classList.toggle('is-glow-off');
+      appendConsoleLine(logEl, `glow -> ${isOff ? 'off' : 'on'}`);
     } else if (cmd === '/help' || cmd === 'help') {
       soundEngine.playCommand();
       appendConsoleLine(logEl, '/next        -> next 3d mesh', 'is-dim');
       appendConsoleLine(logEl, '/freeze      -> freeze / resume timer', 'is-dim');
+      appendConsoleLine(logEl, '/glow        -> toggle crt glow', 'is-dim');
       appendConsoleLine(logEl, '/music       -> select track', 'is-dim');
       appendConsoleLine(logEl, '/volume <n>  -> set volume (0-100%)', 'is-dim');
       appendConsoleLine(logEl, '/mute        -> mute / unmute music', 'is-dim');
@@ -2818,6 +2842,7 @@
       const helpLines = [
         '/next       -> next 3d mesh',
         '/freeze     -> freeze / resume timer',
+        '/glow       -> toggle crt glow',
         '/music      -> select track',
         '/volume <n> -> volume (def 70%)',
         '/mute       -> mute / unmute music',
