@@ -6,7 +6,8 @@
     hyperlinks: [
       { label: 'telegram', display: 't.me/Atoms_qwq_music', url: 'https://t.me/Atoms_qwq_music' },
       { label: 'discord', display: 'users/935847869368393768', url: 'https://discord.com/users/935847869368393768' },
-      { label: 'soundcloud', display: 'soundcloud.com/atom52panzer', url: 'https://soundcloud.com/atom52panzer' }
+      { label: 'soundcloud', display: 'soundcloud.com/atom52panzer', url: 'https://soundcloud.com/atom52panzer' },
+      { label: 'github', display: 'github.com/AtomaSYASYA', url: 'https://github.com/AtomaSYASYA' }
     ],
     bio: 'nothing here yet'
   };
