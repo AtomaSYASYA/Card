@@ -179,6 +179,28 @@ body {
   user-select: none;
   text-align: right;
   text-transform: uppercase;
+  transition: color 240ms ease;
+}
+
+.ny-countdown.is-ny-active {
+  color: var(--fg);
+  animation: ny-shimmer 2.8s ease-in-out infinite;
+}
+
+@keyframes ny-shimmer {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+body:not(.is-glow-off) .ny-countdown.is-ny-active {
+  text-shadow:
+    0 0 10px rgba(255, 255, 255, 0.55),
+    0 0 26px rgba(242, 242, 242, 0.24);
 }
 
 /* CRT phosphor glow / bloom (enabled by default, toggled via /glow) */

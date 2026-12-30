@@ -1801,22 +1801,62 @@
   let passCounterTimer = 0;
 
   const nyCountdownEl = document.getElementById('ny-countdown');
+  let nyPreviewOverride = null;
+  let nyWasActive = false;
 
-  function computeDaysUntilNewYear() {
-    const now = new Date();
+  function isCalendarNewYear(now = new Date()) {
+    return now.getMonth() === 0 && now.getDate() >= 1 && now.getDate() <= 7;
+  }
+
+  function isNewYearEve(now = new Date()) {
+    return now.getMonth() === 11 && now.getDate() === 31;
+  }
+
+  function computeDaysUntilNewYear(now = new Date()) {
     const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
     const nextYearUtc = Date.UTC(now.getFullYear() + 1, 0, 1);
     return Math.max(0, Math.round((nextYearUtc - todayUtc) / 86400000));
   }
 
+  function formatCountdownHMS(ms) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000));
+    const hrs = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+    const mins = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+    const secs = String(totalSec % 60).padStart(2, '0');
+    return `${hrs}:${mins}:${secs}`;
+  }
+
   function updateNewYearCountdown() {
-    if (!nyCountdownEl) return;
-    const days = computeDaysUntilNewYear();
-    nyCountdownEl.textContent = `${days} DAYS UNTIL NEW YEAR!!`;
+    const now = new Date();
+    const nyActive = nyPreviewOverride !== null ? nyPreviewOverride : isCalendarNewYear(now);
+
+    if (nyCountdownEl) {
+      if (nyActive) {
+        nyCountdownEl.textContent = 'HAPPY NEW YEAR!!';
+        nyCountdownEl.classList.add('is-ny-active');
+      } else if (isNewYearEve(now)) {
+        const nextMidnight = new Date(now.getFullYear() + 1, 0, 1, 0, 0, 0, 0);
+        const diffMs = Math.max(0, nextMidnight.getTime() - now.getTime());
+        nyCountdownEl.textContent = `${formatCountdownHMS(diffMs)} UNTIL NEW YEAR!!`;
+        nyCountdownEl.classList.remove('is-ny-active');
+      } else {
+        const days = computeDaysUntilNewYear(now);
+        nyCountdownEl.textContent = `${days} ${days === 1 ? 'DAY' : 'DAYS'} UNTIL NEW YEAR!!`;
+        nyCountdownEl.classList.remove('is-ny-active');
+      }
+    }
+
+    if (particleField) {
+      particleField.setNewYearMode(nyActive);
+      if (nyActive && !nyWasActive && entered) {
+        particleField.triggerNewYearBurst();
+      }
+    }
+    nyWasActive = nyActive;
   }
 
   updateNewYearCountdown();
-  setInterval(updateNewYearCountdown, 60000);
+  setInterval(updateNewYearCountdown, 1000);
 
   function registerPasswordDiscovery(passKey) {
     if (discoveredPasswords.has(passKey)) return false;
@@ -2644,11 +2684,18 @@
       soundEngine.playCommand();
       const isOff = document.body.classList.toggle('is-glow-off');
       appendConsoleLine(logEl, `glow -> ${isOff ? 'off' : 'on'}`);
+    } else if (cmd === '/ny' || cmd === 'ny') {
+      soundEngine.playCommand();
+      const currentlyActive = nyPreviewOverride !== null ? nyPreviewOverride : isCalendarNewYear(new Date());
+      nyPreviewOverride = !currentlyActive;
+      updateNewYearCountdown();
+      appendConsoleLine(logEl, `new year -> ${nyPreviewOverride ? 'on' : 'off'}`);
     } else if (cmd === '/help' || cmd === 'help') {
       soundEngine.playCommand();
       appendConsoleLine(logEl, '/next        -> next 3d mesh', 'is-dim');
       appendConsoleLine(logEl, '/freeze      -> freeze / resume timer', 'is-dim');
       appendConsoleLine(logEl, '/glow        -> toggle crt glow', 'is-dim');
+      appendConsoleLine(logEl, '/ny          -> toggle new year mode', 'is-dim');
       appendConsoleLine(logEl, '/music       -> select track', 'is-dim');
       appendConsoleLine(logEl, '/volume <n>  -> set volume (0-100%)', 'is-dim');
       appendConsoleLine(logEl, '/mute        -> mute / unmute music', 'is-dim');
@@ -2843,6 +2890,7 @@
         '/next       -> next 3d mesh',
         '/freeze     -> freeze / resume timer',
         '/glow       -> toggle crt glow',
+        '/ny         -> toggle new year mode',
         '/music      -> select track',
         '/volume <n> -> volume (def 70%)',
         '/mute       -> mute / unmute music',
@@ -3050,6 +3098,9 @@
 
     if (particleField) {
       particleField.start();
+      if (nyWasActive) {
+        particleField.triggerNewYearBurst();
+      }
     }
     runPageIntro();
   }

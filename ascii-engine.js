@@ -1103,6 +1103,10 @@
       this.rainDrops = [];
       this.snowflakes = [];
       this.snowTime = 0;
+      this.newYearMode = false;
+      this.fireworkCooldown = 1.2;
+      this.fireworkRockets = [];
+      this.fireworkSparks = [];
       this.running = false;
       this.lastTime = 0;
       this.rafId = 0;
@@ -1332,6 +1336,103 @@
         if (s.x < -16) s.x = this.width + 12;
         else if (s.x > this.width + 16) s.x = -12;
       }
+
+      if (this.newYearMode && !this.reducedMotion) {
+        this.fireworkCooldown -= dt;
+        if (this.fireworkCooldown <= 0) {
+          this.launchFirework();
+          this.fireworkCooldown = (this.width < 640 ? 3.8 : 2.6) + Math.random() * 2.8;
+        }
+      }
+
+      for (let i = this.fireworkRockets.length - 1; i >= 0; i -= 1) {
+        const r = this.fireworkRockets[i];
+        r.x += r.vx * dt;
+        r.y += r.vy * dt;
+        r.vy += 110 * dt;
+        if (r.y <= r.targetY || r.vy >= -35) {
+          this.explodeFirework(r.x, r.y);
+          this.fireworkRockets.splice(i, 1);
+        }
+      }
+
+      for (let i = this.fireworkSparks.length - 1; i >= 0; i -= 1) {
+        const sp = this.fireworkSparks[i];
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        sp.vx *= Math.pow(0.26, dt);
+        sp.vy = sp.vy * Math.pow(0.3, dt) + 34 * dt;
+        sp.life -= dt;
+        if (sp.life <= 0) {
+          this.fireworkSparks.splice(i, 1);
+        }
+      }
+    }
+
+    setNewYearMode(enabled) {
+      const next = Boolean(enabled);
+      if (this.newYearMode === next) return;
+      this.newYearMode = next;
+      if (next) {
+        this.fireworkCooldown = 0.7;
+      } else {
+        this.fireworkRockets = [];
+      }
+    }
+
+    launchFirework(xNorm = null, targetYNorm = null) {
+      if (!this.width || !this.height || this.reducedMotion) return;
+      const x = xNorm !== null
+        ? this.width * xNorm
+        : this.width * (0.14 + Math.random() * 0.72);
+      const targetY = targetYNorm !== null
+        ? this.height * targetYNorm
+        : this.height * (0.14 + Math.random() * 0.34);
+      const startY = this.height + 12;
+      const travel = Math.max(120, startY - targetY);
+      const speed = Math.sqrt(2 * 110 * travel) + 35 + Math.random() * 45;
+      this.fireworkRockets.push({
+        x,
+        y: startY,
+        vx: (Math.random() - 0.5) * 26,
+        vy: -speed,
+        targetY,
+        size: 11 + Math.random() * 3
+      });
+    }
+
+    explodeFirework(x, y) {
+      const glyphs = ['*', '+', '.', ':', '·'];
+      const count = this.width < 640 ? 14 : 20;
+      const baseSpeed = this.width < 640 ? 75 : 105;
+      for (let i = 0; i < count; i += 1) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
+        const speed = baseSpeed * (0.45 + Math.random() * 0.65);
+        const maxLife = 1.15 + Math.random() * 0.75;
+        this.fireworkSparks.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: maxLife,
+          maxLife,
+          glyph: glyphs[i % glyphs.length],
+          size: 10 + Math.random() * 5,
+          baseAlpha: 0.38 + Math.random() * 0.34,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    triggerNewYearBurst() {
+      if (this.reducedMotion) return;
+      this.launchFirework(0.26, 0.26);
+      this.launchFirework(0.74, 0.22);
+      setTimeout(() => {
+        if (this.newYearMode) {
+          this.launchFirework(0.5, 0.18);
+        }
+      }, 360);
     }
 
     draw(timeSec) {
@@ -1359,6 +1460,28 @@
         ctx.font = `${s.size}px 'JetBrains Mono', Consolas, monospace`;
         ctx.fillStyle = `rgba(242, 242, 242, ${alpha.toFixed(3)})`;
         ctx.fillText('*', s.x, s.y);
+      }
+
+      for (let i = 0; i < this.fireworkRockets.length; i += 1) {
+        const r = this.fireworkRockets[i];
+        ctx.font = `${r.size}px 'JetBrains Mono', Consolas, monospace`;
+        ctx.fillStyle = `rgba(232, 232, 232, ${(0.18 * fade).toFixed(3)})`;
+        ctx.fillText('.', r.x - r.vx * 0.06, r.y + 16);
+        ctx.fillStyle = `rgba(232, 232, 232, ${(0.32 * fade).toFixed(3)})`;
+        ctx.fillText(':', r.x - r.vx * 0.03, r.y + 8);
+        ctx.fillStyle = `rgba(245, 245, 245, ${(0.52 * fade).toFixed(3)})`;
+        ctx.fillText('*', r.x, r.y);
+      }
+
+      for (let i = 0; i < this.fireworkSparks.length; i += 1) {
+        const sp = this.fireworkSparks[i];
+        const ratio = Math.max(0, sp.life / sp.maxLife);
+        const twinkle = 0.78 + 0.22 * Math.sin(timeSec * 9 + sp.phase);
+        const alpha = sp.baseAlpha * Math.pow(ratio, 1.25) * twinkle * fade;
+        if (alpha <= 0.01) continue;
+        ctx.font = `${sp.size}px 'JetBrains Mono', Consolas, monospace`;
+        ctx.fillStyle = `rgba(242, 242, 242, ${alpha.toFixed(3)})`;
+        ctx.fillText(sp.glyph, sp.x, sp.y);
       }
 
       if (this.passwordFlyer) {
